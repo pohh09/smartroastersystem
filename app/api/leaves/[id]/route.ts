@@ -1,0 +1,52 @@
+import { NextRequest } from 'next/server';
+import { mutateSnapshot } from '@/lib/db/repository';
+import { revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
+import { LeaveRequestInputSchema } from '@/lib/domain/schemas';
+import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
+
+export async function PATCH(
+  req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const body = await req.json();
+    const parsed = LeaveRequestInputSchema.partial().parse(body);
+    const now = new Date().toISOString();
+
+    const updated = await mutateSnapshot((db) => {
+      const idx = db.leaveRequests.findIndex((l) => l.id === id);
+      if (idx === -1) return null;
+      const next = { ...db.leaveRequests[idx], ...parsed, updatedAt: now };
+      db.leaveRequests[idx] = next;
+      revalidateAllRostersInSnapshot(db, `Leave ${next.status}`);
+      return next;
+    });
+
+    if (!updated) return jsonError('Leave request not found', 404);
+    return jsonOk({ leaveRequest: updated });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const removed = await mutateSnapshot((db) => {
+      const target = db.leaveRequests.find((l) => l.id === id);
+      if (!target) return null;
+      db.leaveRequests = db.leaveRequests.filter((l) => l.id !== id);
+      revalidateAllRostersInSnapshot(db, 'Leave Request Deleted');
+      return target;
+    });
+
+    if (!removed) return jsonError('Leave request not found', 404);
+    return jsonOk({ deleted: removed.id });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
