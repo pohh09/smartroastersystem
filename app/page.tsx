@@ -84,8 +84,8 @@ export default function DashboardPage() {
     const count = activeEmployees.filter((e) => e.podId === pod.id).length;
     const brandCount = activeBrands.filter((b) => b.podId === pod.id).length;
     return {
-      name: pod.podCode,
-      fullName: pod.name,
+      name: pod.name,
+      code: pod.podCode,
       employees: count,
       brands: brandCount,
       color: POD_COLORS[idx % POD_COLORS.length],
@@ -343,7 +343,7 @@ export default function DashboardPage() {
                   <Pie
                     data={podDistribution}
                     dataKey="employees"
-                    nameKey="fullName"
+                    nameKey="name"
                     cx="50%"
                     cy="50%"
                     innerRadius={54}
@@ -358,17 +358,17 @@ export default function DashboardPage() {
                   <Tooltip
                     formatter={(
                       value: unknown,
-                      _name: unknown,
+                      name: unknown,
                       props: { payload?: { brands?: number } }
                     ) => [
                       `${value} employees · ${props.payload?.brands ?? 0} brands`,
-                      'Pod',
+                      String(name ?? 'Pod'),
                     ]}
                   />
                 </PieChart>
               </ResponsiveContainer>
             </div>
-            <div className="flex flex-wrap justify-center gap-3 text-xs">
+            <div className="flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-xs">
               {podDistribution.map((p) => (
                 <div key={p.name} className="flex items-center gap-1.5 text-slate-600">
                   <span

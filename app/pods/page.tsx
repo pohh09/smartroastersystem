@@ -48,7 +48,7 @@ export default function PodsPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setPodCode(`POD-${snapshot.pods.length + 1}`);
+    setPodCode(`TEAM-${snapshot.pods.length + 1}`);
     setName('');
     setDescription('');
     setLeadEmployeeId(snapshot.employees[0]?.id ?? '');
@@ -267,6 +267,7 @@ export default function PodsPage() {
                 <label className="mb-1 block text-xs font-medium text-slate-700">Pod Code</label>
                 <Input
                   required
+                  placeholder="e.g. WELLNESS"
                   value={podCode}
                   onChange={(e) => setPodCode(e.target.value)}
                   disabled={Boolean(editing)}
@@ -274,7 +275,12 @@ export default function PodsPage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">Pod Name</label>
-                <Input required value={name} onChange={(e) => setName(e.target.value)} />
+                <Input
+                  required
+                  placeholder="e.g. Skincare & Wellness"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
               </div>
             </div>
             <div>

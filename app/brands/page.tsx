@@ -191,7 +191,7 @@ export default function BrandsPage() {
             <option value="ALL">All Pods</option>
             {snapshot.pods.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.podCode} — {p.name}
+                {p.name}
               </option>
             ))}
           </NativeSelect>
@@ -278,7 +278,7 @@ export default function BrandsPage() {
                       </TableCell>
                       <TableCell>
                         <span className="text-xs font-medium text-slate-700">
-                          {podMap.get(brand.podId)?.podCode ?? brand.podId}
+                          {podMap.get(brand.podId)?.name ?? podMap.get(brand.podId)?.podCode ?? brand.podId}
                         </span>
                       </TableCell>
                       <TableCell>
@@ -423,7 +423,7 @@ export default function BrandsPage() {
                 <NativeSelect value={podId} onChange={(e) => setPodId(e.target.value)}>
                   {snapshot.pods.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.podCode} — {p.name}
+                      {p.name}
                     </option>
                   ))}
                 </NativeSelect>

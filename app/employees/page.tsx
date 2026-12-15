@@ -262,7 +262,7 @@ export default function EmployeesPage() {
             <option value="ALL">All Pods</option>
             {snapshot.pods.map((p) => (
               <option key={p.id} value={p.id}>
-                {p.podCode} — {p.name}
+                {p.name}
               </option>
             ))}
           </NativeSelect>
@@ -365,7 +365,7 @@ export default function EmployeesPage() {
                       </TableCell>
                       <TableCell>
                         <div className="text-xs font-medium text-slate-800">
-                          {pod?.podCode ?? emp.podId}
+                          {pod?.name ?? pod?.podCode ?? emp.podId}
                         </div>
                         <Badge variant={emp.role === 'POD_LEAD' ? 'purple' : 'secondary'} className="mt-1">
                           {emp.role.replace('_', ' ')}
@@ -536,7 +536,7 @@ export default function EmployeesPage() {
                 <NativeSelect value={podId} onChange={(e) => setPodId(e.target.value)}>
                   {snapshot.pods.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.podCode} — {p.name}
+                      {p.name}
                     </option>
                   ))}
                 </NativeSelect>

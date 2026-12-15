@@ -260,7 +260,7 @@ erDiagram
 
 Verified from [lib/db/seedData.ts](lib/db/seedData.ts), `buildInitialSeedData()` auto-seeds:
 
-- **4 Operational Pods:** `POD-ALPHA` (Beauty & Wellness), `POD-BETA` (Lifestyle & Footwear), `POD-GAMMA` (Home & Tech), `POD-DELTA` (Growth & Botanicals), each led by a `POD_LEAD`.
+- **4 Operational Pods:** `Skincare & Wellness` (`WELLNESS`), `Lifestyle & Footwear` (`LIFESTYLE`), `Smart Home & Consumer` (`SMART-HOME`), and `Audio, Kids & Botanicals` (`AUDIO-BOTANICALS`), each led by a `POD_LEAD`.
 - **32 Employees (`EMP-001` – `EMP-032`):** `4` Pod Leads, `6` cross-trained Specialists, `5` Senior Agents, and `17` Agents with varied skills, shifts, and staggered weekly-off preferences.
 - **15 D2C Brands:**
   - **12 Single-Resource (`80%`):** `BRD-001` Aurelia Skincare through `BRD-012` Bramble Kids (including `EMP-019` Vikram Malhotra managing both TerraRoast Coffee and PureThread Apparel to demonstrate multi-brand dependencies).

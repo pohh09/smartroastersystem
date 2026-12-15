@@ -572,7 +572,7 @@ function MonthlyRosterContent() {
                   <option value="ALL">All Operational Pods</option>
                   {snapshot.pods.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.podCode} — {p.name}
+                      {p.name}
                     </option>
                   ))}
                 </NativeSelect>
@@ -868,7 +868,7 @@ function MonthlyRosterContent() {
                 >
                   {activeEmployees.map((emp) => (
                     <option key={emp.id} value={emp.id}>
-                      {emp.employeeCode} — {emp.fullName} ({podMap.get(emp.podId)?.podCode})
+                      {emp.employeeCode} — {emp.fullName} ({podMap.get(emp.podId)?.name ?? podMap.get(emp.podId)?.podCode})
                     </option>
                   ))}
                 </NativeSelect>
@@ -1259,7 +1259,7 @@ function MatrixScheduleTable({
   employees: Array<{ id: string; fullName: string; employeeCode: string; podId: string }>;
   monthDates: string[];
   entryLookup: Map<string, RosterEntry>;
-  podMap: Map<string, { podCode: string }>;
+  podMap: Map<string, { podCode: string; name?: string }>;
   brandMap: Map<string, { name: string }>;
   onSelectEntry: (entry: RosterEntry) => void;
 }) {
@@ -1296,8 +1296,11 @@ function MatrixScheduleTable({
                     <div className="font-semibold text-slate-900 truncate max-w-[170px]">
                       {emp.fullName}
                     </div>
-                    <div className="text-[10px] text-slate-500">
-                      {emp.employeeCode} · {podMap.get(emp.podId)?.podCode}
+                    <div
+                      className="text-[10px] text-slate-500 truncate max-w-[175px]"
+                      title={podMap.get(emp.podId)?.name ?? podMap.get(emp.podId)?.podCode}
+                    >
+                      {emp.employeeCode} · {podMap.get(emp.podId)?.name ?? podMap.get(emp.podId)?.podCode}
                     </div>
                   </td>
                   {monthDates.map((d) => {
