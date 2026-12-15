@@ -63,8 +63,8 @@ export interface Pod {
 
 export interface EmployeeAvailability {
   isAvailable: boolean;
-  unavailableFrom?: string; // YYYY-MM-DD
-  unavailableTo?: string; // YYYY-MM-DD
+  unavailableFrom?: string;
+  unavailableTo?: string;
   reason?: string;
   preferredShift: ShiftType;
 }
@@ -79,7 +79,7 @@ export interface Employee {
   role: EmployeeRole;
   skills: string[];
   employmentStatus: EmploymentStatus;
-  joiningDate: string; // YYYY-MM-DD
+  joiningDate: string;
   weeklyOffPreferences: Weekday[]; // Preferred off days, e.g. [0] or [6]
   availability: EmployeeAvailability;
   maxDailyBrands: number;
@@ -136,7 +136,7 @@ export interface Assignment {
   allocationType: AllocationType;
   shiftType: ShiftType;
   status: 'ACTIVE' | 'INACTIVE';
-  effectiveFrom: string; // YYYY-MM-DD
+  effectiveFrom: string;
   effectiveTo?: string;
   createdAt: string;
   updatedAt: string;
@@ -145,7 +145,7 @@ export interface Assignment {
 export interface PublicHoliday {
   id: string;
   name: string;
-  date: string; // YYYY-MM-DD
+  date: string;
   region: string;
   description?: string;
   createdAt: string;
@@ -156,8 +156,8 @@ export interface LeaveRequest {
   id: string;
   employeeId: string;
   leaveType: LeaveType;
-  startDate: string; // YYYY-MM-DD
-  endDate: string; // YYYY-MM-DD
+  startDate: string;
+  endDate: string;
   status: LeaveStatus;
   reason: string;
   approvedBy?: string;
@@ -176,7 +176,7 @@ export interface RosterAllocation {
 export interface RosterEntry {
   id: string;
   rosterId: string;
-  date: string; // YYYY-MM-DD
+  date: string;
   employeeId: string;
   status: RosterDayStatus;
   allocations: RosterAllocation[];
@@ -189,7 +189,7 @@ export interface RosterEntry {
 export interface Conflict {
   id: string;
   rosterId: string;
-  date: string; // YYYY-MM-DD
+  date: string;
   type: ConflictType;
   severity: ConflictSeverity;
   status: ConflictStatus;
@@ -232,7 +232,7 @@ export interface RosterSummary {
 
 export interface Roster {
   id: string;
-  month: number; // 1-12
+  month: number;
   year: number;
   title: string;
   status: RosterStatus;

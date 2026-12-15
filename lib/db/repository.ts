@@ -213,7 +213,6 @@ export async function mutateSnapshot<T>(
     return result;
   }
 
-  // MongoDB path: load, run mutator, and sync changed collections cleanly
   const { data } = await getFullSnapshot();
   const cloned = structuredClone(data);
   const result = await mutator(cloned);

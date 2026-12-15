@@ -97,7 +97,6 @@ export function hasShiftOverlapConflict(
     return { conflict: false };
   }
 
-  // Duplicate (brandId, processId) check
   const seenProcessKeys = new Set<string>();
   for (const alloc of allocations) {
     const key = `${alloc.brandId}:${alloc.processId}`;
@@ -110,7 +109,6 @@ export function hasShiftOverlapConflict(
     seenProcessKeys.add(key);
   }
 
-  // Distinct shift clash (MORNING vs EVENING)
   const shifts = new Set(allocations.map((a) => a.shiftType));
   if (shifts.has('MORNING') && shifts.has('EVENING')) {
     return {
@@ -119,7 +117,6 @@ export function hasShiftOverlapConflict(
     };
   }
 
-  // Distinct brand capacity check
   const distinctBrandIds = new Set(allocations.map((a) => a.brandId));
   if (distinctBrandIds.size > employee.maxDailyBrands) {
     return {
@@ -128,7 +125,6 @@ export function hasShiftOverlapConflict(
     };
   }
 
-  // Exclusive shift brands check
   const exclusiveBrands = new Set<string>();
   for (const alloc of allocations) {
     const rule = rulesByProcessId.get(alloc.processId);
@@ -203,7 +199,6 @@ export function validateRoster(input: ValidationInput): ValidationResult {
     const weekday = getWeekdayFromISO(dateStr);
     const holiday = getHolidayOnDate(dateStr, publicHolidays);
 
-    // 1. Validate employee-level constraints (double-booking, leave conflicts, unavailability, weekly-off overrides)
     for (const entry of dayEntries) {
       const emp = employeeMap.get(entry.employeeId);
       if (!emp) continue;
@@ -284,7 +279,6 @@ export function validateRoster(input: ValidationInput): ValidationResult {
       }
     }
 
-    // 2. Validate brand & process coverage requirements
     for (const brand of brands) {
       if (brand.status !== 'ACTIVE') continue;
       const brandProcesses = processes.filter(
@@ -429,7 +423,6 @@ export function validateRoster(input: ValidationInput): ValidationResult {
     }
   }
 
-  // 3. Consecutive working days check per employee
   for (const emp of employees) {
     if (emp.employmentStatus === 'INACTIVE') continue;
     let streak = 0;

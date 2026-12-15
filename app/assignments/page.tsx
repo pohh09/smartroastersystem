@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ContextBanner, InfoTip } from '@/components/ui/help';
+import { InfoTip } from '@/components/ui/help';
 import { Input, NativeSelect } from '@/components/ui/input';
 import { EmptyState, ErrorState, LoadingState, StatusNotice } from '@/components/ui/states';
 import {
@@ -173,18 +173,13 @@ export default function AssignmentsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Assignments"
-        description="Map employees to client brand processes across Primary, Secondary, and Backup responsibility tiers."
+        description="Assign employees to brand processes as Primary, Secondary, or Backup."
         actions={
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4" />
             Add Assignment
           </Button>
         }
-      />
-
-      <ContextBanner
-        title="Understanding Assignments & Resource Tiers"
-        description="An Assignment connects an employee to a brand's operational process during an effective date range. Primary operators anchor regular brand staffing; Secondary operators share multi-resource coverage; Backup operators act as relief/fallback resources and are excluded from primary operator counts."
       />
 
       {notice && (
@@ -354,7 +349,7 @@ export default function AssignmentsPage() {
               {editing ? 'Edit Assignment' : 'Assign Employee to Brand Process'}
             </DialogTitle>
             <DialogDescription>
-              Allocations determine eligible candidates during deterministic roster generation and validation.
+              Define who covers this brand process, their tier, shift, and effective dates.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">

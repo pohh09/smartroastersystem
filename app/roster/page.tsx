@@ -28,7 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ContextBanner, InfoTip } from '@/components/ui/help';
+import { InfoTip } from '@/components/ui/help';
 import { Input, NativeSelect } from '@/components/ui/input';
 import { EmptyState, ErrorState, LoadingState, StatusNotice } from '@/components/ui/states';
 import {
@@ -143,7 +143,6 @@ function MonthlyRosterContent() {
   const [regenConfirmOpen, setRegenConfirmOpen] = React.useState(false);
   const [notice, setNotice] = React.useState<{ kind: 'success' | 'error'; message: string } | null>(null);
 
-  // Manual Entry Edit modal state
   const [editEntry, setEditEntry] = React.useState<RosterEntry | null>(null);
   const [editStatus, setEditStatus] = React.useState<RosterDayStatus>('WORKING');
   const [editAllocations, setEditAllocations] = React.useState<RosterAllocation[]>([]);
@@ -317,8 +316,8 @@ function MonthlyRosterContent() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Monthly Roster & Multi-View Scheduler"
-        description="Deterministic constraint-based roster generator across company, pod, brand, process, and individual employee views."
+        title="Monthly Roster"
+        description="Generate, review, edit, validate, and publish monthly employee schedules."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <NativeSelect
@@ -394,8 +393,8 @@ function MonthlyRosterContent() {
 
       {!activeRoster ? (
         <EmptyState
-          title={`No roster generated for ${MONTH_NAMES[selectedMonth - 1]} ${selectedYear}`}
-          description="Click Generate Roster above to compute schedules respecting brand operating calendars, weekly offs, public holidays, approved leaves, and minimum staffing rules."
+          title={`No roster for ${MONTH_NAMES[selectedMonth - 1]} ${selectedYear}`}
+          description="Click Generate Roster to build the monthly schedule based on brand calendars, weekly offs, holidays, and approved leaves."
           action={
             <Button onClick={() => handleGenerate(false)} disabled={busy}>
               <Play className="h-4 w-4" />
@@ -405,7 +404,6 @@ function MonthlyRosterContent() {
         />
       ) : (
         <>
-          {/* Summary Strip */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             <Card>
               <CardContent className="p-3.5">
@@ -512,19 +510,16 @@ function MonthlyRosterContent() {
             </div>
           )}
 
-          {/* How to Read + Status Legend */}
-          <ContextBanner
-            title="How to Read This Roster & Status Legend"
-            description="In schedule grids, rows represent employees, columns represent calendar dates, and each cell shows the scheduled status or shift. Click any employee cell to edit manually."
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
+                <span className="font-semibold text-slate-700">Legend:</span>
                 {Object.entries(STATUS_STYLE).map(([k, v]) => (
                   <span key={k} className="inline-flex items-center gap-1.5">
                     <span className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${v.cls}`}>
                       {v.short}
                     </span>
-                    <span className="text-slate-700 font-medium">{v.label}</span>
+                    <span className="text-slate-600">{v.label}</span>
                   </span>
                 ))}
               </div>
@@ -535,17 +530,11 @@ function MonthlyRosterContent() {
                 </Link>
               </Button>
             </div>
-            <p className="text-[11px] text-slate-500 pt-0.5">
-              <strong>Assigned (W)</strong> = scheduled on a brand shift ·{' '}
-              <strong>Available / Unassigned (AV)</strong> = active &amp; free with no shift assigned ·{' '}
-              <strong>Weekly Off (WO)</strong> = rest day ·{' '}
-              <strong>Public Holiday (PH)</strong> = holiday off ·{' '}
-              <strong>Leave / Comp-Off (LV/CO)</strong> = approved time off ·{' '}
-              <strong>Unavailable (UA)</strong> = employee blocked · Blue corner dot = manual edit.
+            <p className="text-[11px] text-slate-500">
+              Rows = employees · Columns = calendar dates · Click any cell to edit manually (blue corner dot = manual edit).
             </p>
-          </ContextBanner>
+          </div>
 
-          {/* 5 Roster Views */}
           <Tabs value={activeView} onValueChange={setActiveView}>
             <TabsList className="flex-wrap h-auto">
               <TabsTrigger value="company">Company-Wide View</TabsTrigger>
@@ -555,10 +544,9 @@ function MonthlyRosterContent() {
               <TabsTrigger value="employee">Employee-Wise View</TabsTrigger>
             </TabsList>
 
-            {/* A. COMPANY-WIDE & B. POD-WISE MATRIX */}
             <TabsContent value="company" className="space-y-4">
-              <p className="text-xs text-slate-600">
-                Showing the <strong>company-wide schedule</strong> across all {activeEmployees.length} active employees, pods, and D2C brands for {MONTH_NAMES[selectedMonth - 1]} {selectedYear}.
+              <p className="text-xs text-slate-500">
+                All {activeEmployees.length} active employees across all pods for {MONTH_NAMES[selectedMonth - 1]} {selectedYear}.
               </p>
               <MatrixScheduleTable
                 employees={activeEmployees}
@@ -572,8 +560,8 @@ function MonthlyRosterContent() {
 
             <TabsContent value="pod" className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-slate-600">
-                  Showing the <strong>pod-wise schedule</strong> filtered to one operational team and its assigned specialists.
+                <p className="text-xs text-slate-500">
+                  Schedule filtered by operational pod.
                 </p>
                 <NativeSelect
                   aria-label="Filter by operational pod"
@@ -606,11 +594,10 @@ function MonthlyRosterContent() {
               )}
             </TabsContent>
 
-            {/* C. BRAND-WISE COVERAGE VIEW */}
             <TabsContent value="brand" className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-slate-600">
-                  Showing <strong>brand-wise daily staffing coverage</strong> (scheduled / required per process). Red cells mark understaffed gaps; OFF indicates non-operating days.
+                <p className="text-xs text-slate-500">
+                  Daily staffing filled vs. required per brand process (red = gap, OFF = non-operating day).
                 </p>
                 <NativeSelect
                   aria-label="Filter by brand"
@@ -775,11 +762,10 @@ function MonthlyRosterContent() {
               </div>
             </TabsContent>
 
-            {/* D. PROCESS-WISE VIEW */}
             <TabsContent value="process" className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-slate-600">
-                  Showing <strong>process-wise monthly staffing</strong> by operational function (CS, ACC, Retention, NDR, Custom) and operating calendar.
+                <p className="text-xs text-slate-500">
+                  Monthly required vs. filled staffing slots by process type.
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   {['ALL', 'CS', 'ACC', 'RETENTION', 'NDR', 'CUSTOM'].map((cat) => (
@@ -870,10 +856,9 @@ function MonthlyRosterContent() {
               </Card>
             </TabsContent>
 
-            {/* E. EMPLOYEE-WISE VIEW (CALENDAR + TABLE) */}
             <TabsContent value="employee" className="space-y-4">
-              <p className="text-xs text-slate-600">
-                Showing an <strong>individual employee&apos;s monthly schedule</strong> — working shifts, weekly offs, public holidays, approved leaves, and available days. Click any day to edit.
+              <p className="text-xs text-slate-500">
+                Individual monthly schedule in calendar or table layout. Click any day to edit.
               </p>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <NativeSelect
@@ -1100,7 +1085,6 @@ function MonthlyRosterContent() {
         </>
       )}
 
-      {/* Manual Roster Entry Editor */}
       <Dialog open={Boolean(editEntry)} onOpenChange={(o) => !o && setEditEntry(null)}>
         <DialogContent className="max-w-lg">
           <DialogHeader>

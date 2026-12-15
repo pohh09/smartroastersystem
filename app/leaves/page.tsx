@@ -15,7 +15,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ContextBanner } from '@/components/ui/help';
 import { Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { EmptyState, ErrorState, LoadingState, StatusNotice } from '@/components/ui/states';
 import {
@@ -40,7 +39,6 @@ export default function LeavesAndHolidaysPage() {
   const [deleteHolidayId, setDeleteHolidayId] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
-  // Leave form
   const [employeeId, setEmployeeId] = React.useState('');
   const [leaveType, setLeaveType] = React.useState<LeaveType>('PLANNED');
   const [startDate, setStartDate] = React.useState('2026-12-22');
@@ -48,7 +46,6 @@ export default function LeavesAndHolidaysPage() {
   const [leaveStatus, setLeaveStatus] = React.useState<LeaveStatus>('APPROVED');
   const [reason, setReason] = React.useState('');
 
-  // Holiday form
   const [holidayName, setHolidayName] = React.useState('');
   const [holidayDate, setHolidayDate] = React.useState('2026-12-31');
   const [holidayRegion, setHolidayRegion] = React.useState('IN');
@@ -194,7 +191,7 @@ export default function LeavesAndHolidaysPage() {
     <div className="space-y-6">
       <PageHeader
         title="Leaves & Holidays"
-        description="Manage planned leaves, approvals, comp-offs, and public holidays that control employee availability and brand calendars."
+        description="Approve employee time off, manage comp-offs, and configure public holidays."
         actions={
           <>
             <Button variant="outline" onClick={() => setHolidayDialog(true)}>
@@ -203,15 +200,10 @@ export default function LeavesAndHolidaysPage() {
             </Button>
             <Button onClick={openLeaveModal}>
               <Plus className="h-4 w-4" />
-              Record Leave / Comp-Off
+              Add Leave / Comp-Off
             </Button>
           </>
         }
-      />
-
-      <ContextBanner
-        title="How Leaves & Public Holidays Affect Scheduling"
-        description="Approved leaves and comp-offs strictly prevent the employee from being scheduled and trigger immediate conflict detection on affected rosters. Pending or rejected requests do not block shifts. Public holidays pause staffing only on processes configured as Public Holidays Off or Sundays & Holidays Off — 365-day operations still require coverage."
       />
 
       {notice && (
@@ -415,7 +407,6 @@ export default function LeavesAndHolidaysPage() {
         </TabsContent>
       </Tabs>
 
-      {/* Create Leave Dialog */}
       <Dialog open={leaveDialog} onOpenChange={setLeaveDialog}>
         <DialogContent>
           <DialogHeader>
@@ -499,7 +490,6 @@ export default function LeavesAndHolidaysPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Create Holiday Dialog */}
       <Dialog open={holidayDialog} onOpenChange={setHolidayDialog}>
         <DialogContent>
           <DialogHeader>

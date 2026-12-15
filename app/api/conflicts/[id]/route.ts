@@ -36,7 +36,6 @@ export async function PATCH(
         updatedAt: now,
       };
 
-      // Update parent roster counts
       const rosterIdx = db.rosters.findIndex((r) => r.id === cur.rosterId);
       if (rosterIdx !== -1) {
         const rosterConflicts = db.conflicts.filter((c) => c.rosterId === cur.rosterId);

@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { ContextBanner, InfoTip } from '@/components/ui/help';
+import { InfoTip } from '@/components/ui/help';
 import { NativeSelect } from '@/components/ui/input';
 import { EmptyState, ErrorState, LoadingState, StatusNotice } from '@/components/ui/states';
 import {
@@ -83,7 +83,6 @@ export default function ReportsPage() {
   const procMap = new Map(snapshot.processes.map((p) => [p.id, p]));
   const ruleByProc = new Map(snapshot.workingRules.map((r) => [r.processId, r]));
 
-  // 1. Brand-wise coverage rows
   const brandRows = snapshot.brands
     .filter((b) => b.status === 'ACTIVE')
     .map((brand) => {
@@ -118,7 +117,6 @@ export default function ReportsPage() {
       };
     });
 
-  // 2. Process-wise staffing rows
   const processRows = snapshot.processes
     .filter((p) => p.status === 'ACTIVE')
     .map((proc) => {
@@ -151,7 +149,6 @@ export default function ReportsPage() {
       };
     });
 
-  // 3. Employee attendance summary rows
   const attendanceRows = snapshot.employees.map((emp) => {
     const empEntries = entries.filter((e) => e.employeeId === emp.id);
     return {
@@ -212,8 +209,8 @@ export default function ReportsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Reports & CSV/Excel Exports"
-        description={`Operational analytics and downloadable CSV spreadsheets for ${activeRoster.title}.`}
+        title="Reports & Exports"
+        description={`View coverage, attendance, and conflict summaries for ${activeRoster.title} or export CSV files.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {sortedRosters.length > 1 && (
@@ -232,15 +229,10 @@ export default function ReportsPage() {
             )}
             <Button onClick={exportMonthlyRosterCsv}>
               <Download className="h-4 w-4" />
-              Export Full Monthly Roster (CSV)
+              Export Monthly Roster (CSV)
             </Button>
           </div>
         }
-      />
-
-      <ContextBanner
-        title="How Reports & Attendance Statuses Are Calculated"
-        description="Coverage reports compare filled slots against operating-calendar minimums. In Employee Attendance, Working counts assigned shift days, Weekly Off counts scheduled rest days, and Available counts active employees with no scheduled allocation (neither worked nor weekly off)."
       />
 
       {notice && (

@@ -16,8 +16,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ContextBanner, InfoTip } from '@/components/ui/help';
 import { Input, NativeSelect } from '@/components/ui/input';
+import { InfoTip } from '@/components/ui/help';
 import { EmptyState, ErrorState, LoadingState, StatusNotice } from '@/components/ui/states';
 import {
   Table,
@@ -47,7 +47,6 @@ export default function EmployeesPage() {
   const [deactivateTarget, setDeactivateTarget] = React.useState<Employee | null>(null);
   const [saving, setSaving] = React.useState(false);
 
-  // Form state
   const [employeeCode, setEmployeeCode] = React.useState('');
   const [fullName, setFullName] = React.useState('');
   const [email, setEmail] = React.useState('');
@@ -231,18 +230,13 @@ export default function EmployeesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Employees"
-        description="Manage operations team members, process skills, preferred weekly offs, and unavailability windows."
+        description="Manage employees, skills, preferred weekly offs, and availability."
         actions={
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4" />
             Add Employee
           </Button>
         }
-      />
-
-      <ContextBanner
-        title="How Employee Profiles Affect Scheduling"
-        description="Each active employee belongs to an operational Pod and carries process skills, a preferred shift, and Weekly-Off Preferences (soft preferences overridden only with a warning when mandatory coverage is at risk). Employees labeled Reserve / Unassigned have no active brand assignments yet."
       />
 
       {notice && (
@@ -253,7 +247,6 @@ export default function EmployeesPage() {
         />
       )}
 
-      {/* Filters */}
       <Card>
         <CardContent className="grid grid-cols-1 gap-3 p-4 md:grid-cols-4">
           <div className="relative">
@@ -289,7 +282,6 @@ export default function EmployeesPage() {
         </CardContent>
       </Card>
 
-      {/* Employees Table */}
       <Card>
         <CardContent className="p-0">
           {filtered.length === 0 ? (
@@ -323,7 +315,7 @@ export default function EmployeesPage() {
                   <TableHead>
                     <span className="inline-flex items-center gap-1">
                       Weekly Off Pref
-                      <InfoTip text="Soft scheduling preference. The engine avoids these days unless client staffing cannot otherwise be met." />
+                      <InfoTip text="Preferred rest day. Used when brand staffing coverage allows." />
                     </span>
                   </TableHead>
                   <TableHead>Availability</TableHead>
@@ -492,13 +484,12 @@ export default function EmployeesPage() {
         </CardContent>
       </Card>
 
-      {/* Create/Edit Employee Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>{editing ? `Edit ${editing.fullName}` : 'Add New Employee'}</DialogTitle>
             <DialogDescription>
-              Configure pod membership, skills, weekly-off preferences, and availability constraints.
+              Update team details, skills, preferred weekly offs, and availability.
             </DialogDescription>
           </DialogHeader>
 

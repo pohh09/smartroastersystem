@@ -65,10 +65,8 @@ export async function POST(req: NextRequest) {
             updatedAt: now,
           };
         }
-        // Reallocate remaining eligible team members on brd-013 for that date if needed
         const roster = db.rosters[0];
         if (roster) {
-          // Mark emp-014 UNAVAILABLE on that date and ensure remaining Veloce Athletics staff cover
           const e14Idx = db.rosterEntries.findIndex(
             (e) => e.rosterId === roster.id && e.employeeId === 'emp-014' && e.date === date
           );
@@ -119,7 +117,6 @@ export async function POST(req: NextRequest) {
         };
       }
 
-      // Restore scenario employees
       for (const empId of ['emp-002', 'emp-014']) {
         const idx = db.employees.findIndex((e) => e.id === empId);
         if (idx !== -1) {

@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ContextBanner, InfoTip } from '@/components/ui/help';
+import { InfoTip } from '@/components/ui/help';
 import { Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { ErrorState, LoadingState, StatusNotice } from '@/components/ui/states';
 import type { Pod } from '@/lib/domain/types';
@@ -94,18 +94,13 @@ export default function PodsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Pods & Team Leads"
-        description="Operational teams grouping client brands, pod leads, and specialists with pod-wise coverage tracking."
+        description="Group employees and brands into operational teams with an assigned Pod Lead."
         actions={
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4" />
             Add Pod
           </Button>
         }
-      />
-
-      <ContextBanner
-        title="What Is a Pod?"
-        description="A Pod is an operational team with one designated Pod Lead overseeing a portfolio of D2C brands and assigned agents. Pod Coverage % tracks how many required brand-process slots in that pod are staffed across the active monthly roster."
       />
 
       {notice && (
@@ -126,7 +121,6 @@ export default function PodsPage() {
           );
           const lead = pod.leadEmployeeId ? empMap.get(pod.leadEmployeeId) : undefined;
 
-          // Compute pod coverage %
           let reqSlots = 0;
           let filledSlots = 0;
           if (latestRoster) {

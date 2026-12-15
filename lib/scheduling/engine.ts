@@ -81,7 +81,6 @@ export function generateMonthlyRoster(
     (p) => p.status === 'ACTIVE' && activeBrandIds.has(p.brandId)
   );
 
-  // Map preserved manual edits by employeeId:date
   const manualEntryMap = new Map<string, RosterEntry>();
   if (preserveManualEdits) {
     for (const entry of existingEntries) {
@@ -91,7 +90,6 @@ export function generateMonthlyRoster(
     }
   }
 
-  // Track rolling employee metrics for fair distribution
   const workingDaysCount = new Map<string, number>();
   const consecutiveWorkDays = new Map<string, number>();
   const weeklyOffCountInWeek = new Map<string, number>(); // key: `${empId}:${weekIdx}`
@@ -108,13 +106,11 @@ export function generateMonthlyRoster(
     const weekday = getWeekdayFromISO(dateStr);
     const weekIdx = Math.floor(dayIdx / 7);
 
-    // Track per-employee allocations built for today
     const dayAllocations = new Map<string, RosterAllocation[]>();
     const forcedNonWorkingStatus = new Map<string, RosterDayStatus>();
     const dayNotes = new Map<string, string>();
     const lockedManualIds = new Set<string>();
 
-    // Step 1: Identify hard non-working constraints & manual overrides
     for (const emp of activeEmployees) {
       const manual = manualEntryMap.get(`${emp.id}:${dateStr}`);
       if (manual) {
@@ -149,7 +145,6 @@ export function generateMonthlyRoster(
       dayAllocations.set(emp.id, []);
     }
 
-    // Step 2: Determine operating processes for dateStr and sort most-constrained first
     const demandItems = activeProcesses
       .map((proc) => {
         const brand = brandMap.get(proc.brandId)!;
@@ -197,11 +192,9 @@ export function generateMonthlyRoster(
         return a.proc.processCode.localeCompare(b.proc.processCode);
       });
 
-    // Step 3: Allocate eligible employees to each operating process
     for (const item of demandItems) {
       const { proc, brand, rule, required, eligibleAssignments } = item;
 
-      // Count already assigned via manual edits or prior allocation on same process
       let currentlyAssignedCount = 0;
       for (const emp of activeEmployees) {
         const allocs = dayAllocations.get(emp.id) ?? [];
@@ -212,7 +205,6 @@ export function generateMonthlyRoster(
 
       if (currentlyAssignedCount >= required) continue;
 
-      // Filter candidates not already assigned to this process and compatible on shift/capacity
       const empMap = new Map(activeEmployees.map((e) => [e.id, e]));
       const scoredCandidates = eligibleAssignments
         .filter((asgn) => {
@@ -227,7 +219,6 @@ export function generateMonthlyRoster(
             return false;
           }
 
-          // Check shift compatibility (MORNING vs EVENING)
           const shift = asgn.shiftType || rule.shiftType;
           const existingShifts = new Set(currentAllocs.map((a) => a.shiftType));
           if (
@@ -237,13 +228,11 @@ export function generateMonthlyRoster(
             return false;
           }
 
-          // Check maxDailyBrands constraint
           const currentBrands = new Set(currentAllocs.map((a) => a.brandId));
           if (!currentBrands.has(brand.id) && currentBrands.size >= emp.maxDailyBrands) {
             return false;
           }
 
-          // Check exclusive shift brand clash
           if (rule.exclusiveShift && currentBrands.size > 0 && !currentBrands.has(brand.id)) {
             const hasOtherExclusive = currentAllocs.some(
               (a) => rulesByProcessId.get(a.processId)?.exclusiveShift
@@ -258,7 +247,6 @@ export function generateMonthlyRoster(
           const currentAllocs = dayAllocations.get(emp.id) ?? [];
           let score = 0;
 
-          // Allocation priority
           if (asgn.allocationType === 'PRIMARY') score += 1000;
           else if (asgn.allocationType === 'SECONDARY') score += 500;
           else score += 100;
@@ -305,7 +293,6 @@ export function generateMonthlyRoster(
       }
     }
 
-    // Step 4: Finalize daily RosterEntry for every active employee
     for (const emp of activeEmployees) {
       const manual = manualEntryMap.get(`${emp.id}:${dateStr}`);
       if (manual) {
@@ -338,7 +325,6 @@ export function generateMonthlyRoster(
         workingDaysCount.set(emp.id, (workingDaysCount.get(emp.id) ?? 0) + 1);
         consecutiveWorkDays.set(emp.id, (consecutiveWorkDays.get(emp.id) ?? 0) + 1);
       } else {
-        // Not required to work today -> resolve PUBLIC_HOLIDAY / WEEKLY_OFF / UNASSIGNED
         consecutiveWorkDays.set(emp.id, 0);
         const resolved = resolveUnallocatedDayStatus({
           employee: emp,
@@ -377,7 +363,6 @@ export function generateMonthlyRoster(
     }
   }
 
-  // Step 5: Run full validation
   const validation = validateRoster({
     rosterId,
     month,

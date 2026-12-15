@@ -212,7 +212,6 @@ describe('Post-generation Employee Backfill & Brand-Specific Holiday Rules', () 
     const e2Entries = db.rosterEntries.filter((e) => e.employeeId === 'e2');
     expect(e2Entries).toHaveLength(31);
 
-    // Never auto-assigns work
     expect(e2Entries.every((e) => e.allocations.length === 0)).toBe(true);
     expect(e2Entries.filter((e) => e.status === 'WORKING')).toHaveLength(0);
 
@@ -230,12 +229,10 @@ describe('Post-generation Employee Backfill & Brand-Specific Holiday Rules', () 
     // Dec 25 Christmas (e2 has 0 brand assignments) -> NOT blocked as PUBLIC_HOLIDAY, remains UNASSIGNED
     expect(e2Entries.find((e) => e.date === '2026-12-25')?.status).toBe('UNASSIGNED');
 
-    // Summary separates unassignedDays from weeklyOffs & workingAssignments
     const updatedRoster = db.rosters[0];
     expect(updatedRoster.summary.unassignedDays).toBe(17);
     expect(updatedRoster.summary.weeklyOffs).toBe(3); // 3 Sundays for e2 (e1 works Sundays for PUBLIC_HOLIDAYS_OFF)
 
-    // Existing manual edit on e1 is preserved untouched
     const e1Manual = db.rosterEntries.find((e) => e.employeeId === 'e1' && e.date === '2026-12-10');
     expect(e1Manual?.isManualEdit).toBe(true);
     expect(e1Manual?.notes).toBe('Manual keep');

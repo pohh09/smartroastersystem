@@ -14,7 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ContextBanner, InfoTip } from '@/components/ui/help';
+import { InfoTip } from '@/components/ui/help';
 import { Input, NativeSelect } from '@/components/ui/input';
 import { EmptyState, ErrorState, LoadingState, StatusNotice } from '@/components/ui/states';
 import {
@@ -159,19 +159,14 @@ export default function ProcessesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Processes & Working Rules Engine"
-        description="Configure brand-specific CS, ACC, Retention, NDR, and custom processes with independent operating calendars and minimum staffing."
+        title="Processes & Working Rules"
+        description="Configure brand processes (CS, ACC, Retention, NDR, Custom), working calendars, and minimum daily staffing."
         actions={
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4" />
-            Create Process
+            Add Process
           </Button>
         }
-      />
-
-      <ContextBanner
-        title="Brand Working Calendars Are Independent Per Process"
-        description="Different processes under the same brand can follow different operating calendars — e.g., Customer Support (CS) on 365 Days while NDR runs Sundays & Public Holidays Off. Brand operating calendars govern when staffing is required, separate from each employee's personal weekly-off schedule."
       />
 
       {notice && (
@@ -336,10 +331,10 @@ export default function ProcessesPage() {
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>
-              {editing ? `Edit ${editing.name} Rules` : 'Create Dynamic Process'}
+              {editing ? `Edit ${editing.name} Rules` : 'Add Process'}
             </DialogTitle>
             <DialogDescription>
-              Set brand-specific operating pattern, minimum daily staffing, and day-of-week overrides.
+              Set the operating calendar, minimum daily staffing, and weekday overrides for this process.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">

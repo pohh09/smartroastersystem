@@ -25,7 +25,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ContextBanner } from '@/components/ui/help';
 import { Input, NativeSelect } from '@/components/ui/input';
 import { EmptyState, ErrorState, LoadingState, StatusNotice } from '@/components/ui/states';
 import type { Conflict } from '@/lib/domain/types';
@@ -40,7 +39,6 @@ export default function ConflictCenterPage() {
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState<{ kind: 'success' | 'error'; message: string } | null>(null);
 
-  // Backup modal state
   const [backupTarget, setBackupTarget] = React.useState<Conflict | null>(null);
   const [candidates, setCandidates] = React.useState<BackupCandidate[]>([]);
   const [loadingCandidates, setLoadingCandidates] = React.useState(false);
@@ -223,8 +221,8 @@ export default function ConflictCenterPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Conflict Center & Change Management"
-        description="Plain-English diagnostics for coverage gaps, leave clashes, double-bookings, and weekly-off overrides — with backup resource lookup."
+        title="Conflict Center"
+        description="Review scheduling conflicts, see what caused them, and assign backup employees."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {sortedRosters.length > 1 && activeRoster && (
@@ -243,15 +241,10 @@ export default function ConflictCenterPage() {
             )}
             <Button variant="outline" onClick={handleRevalidate} disabled={busy || !activeRoster}>
               <RefreshCw className="h-4 w-4" />
-              Revalidate Roster
+              Check Conflicts
             </Button>
           </div>
         }
-      />
-
-      <ContextBanner
-        title="Critical Conflicts vs. Warnings"
-        description="CRITICAL conflicts represent mandatory rule failures (an unstaffed brand process, an employee scheduled on approved leave, or double-booked overlapping shifts) and block roster publishing. WARNING conflicts occur when a soft preference (such as a preferred weekly-off day) was overridden to maintain client coverage."
       />
 
       {notice && (
@@ -262,15 +255,14 @@ export default function ConflictCenterPage() {
         />
       )}
 
-      {/* Mandatory Change Management Scenario Demonstrator */}
-      <Card className="border-indigo-200 bg-indigo-50/40">
+      <Card className="border-slate-200 bg-white">
         <CardHeader className="pb-3">
           <div className="flex items-center gap-2">
             <FlaskConical className="h-4 w-4 text-indigo-600" />
-            <CardTitle>Live Change Management Simulator</CardTitle>
+            <CardTitle>Test Unavailability Scenarios (Dec 17)</CardTitle>
           </div>
           <CardDescription>
-            Test real change scenarios on Dec 17: (1) marks Aurelia Skincare&apos;s sole dedicated employee unavailable to trigger a critical gap + backup lookup; (2) marks one Veloce Athletics employee unavailable while peers maintain coverage.
+            Compare how sudden employee unavailability affects a single-employee brand (Aurelia Skincare) vs. a multi-employee brand (Veloce Athletics).
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-center gap-2.5">
@@ -280,7 +272,7 @@ export default function ConflictCenterPage() {
             disabled={busy}
             onClick={() => runScenario('SINGLE_RESOURCE_UNAVAILABLE')}
           >
-            1. Single-Resource Unavailable (Aurelia Skincare · Dec 17)
+            1. Single-Employee Brand (Aurelia Skincare)
           </Button>
           <Button
             size="sm"
@@ -288,7 +280,7 @@ export default function ConflictCenterPage() {
             disabled={busy}
             onClick={() => runScenario('MULTI_RESOURCE_UNAVAILABLE')}
           >
-            2. Multi-Employee Unavailable (Veloce Athletics · Dec 17)
+            2. Multi-Employee Brand (Veloce Athletics)
           </Button>
           <Button
             size="sm"
@@ -297,12 +289,11 @@ export default function ConflictCenterPage() {
             onClick={() => runScenario('RESTORE_SCENARIO_EMPLOYEES')}
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Restore Availability
+            Reset Test
           </Button>
         </CardContent>
       </Card>
 
-      {/* Filter Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-2">
           <Button
@@ -346,7 +337,6 @@ export default function ConflictCenterPage() {
         </div>
       </div>
 
-      {/* Conflict List */}
       {filtered.length === 0 ? (
         <EmptyState
           title="No conflicts in this view"
@@ -398,7 +388,7 @@ export default function ConflictCenterPage() {
 
                       <h3 className="text-sm font-bold text-slate-900">{c.title}</h3>
                       <p className="text-xs text-slate-700">
-                        <strong className="text-slate-800">What happened:</strong> {c.description}
+                        <strong className="text-slate-800">Issue:</strong> {c.description}
                       </p>
 
                       <div className="flex flex-wrap gap-3 text-xs text-slate-600">
@@ -419,13 +409,13 @@ export default function ConflictCenterPage() {
                         )}
                       </div>
 
-                      <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs space-y-1">
+                      <div className="rounded-md border border-slate-200 bg-slate-50 p-2.5 text-xs space-y-1">
                         <p>
-                          <strong className="text-slate-700">Why it is a problem:</strong>{' '}
+                          <strong className="text-slate-700">Reason:</strong>{' '}
                           <span className="text-slate-600">{c.reason}</span>
                         </p>
                         <p>
-                          <strong className="text-indigo-700">Recommended action:</strong>{' '}
+                          <strong className="text-indigo-700">Next step:</strong>{' '}
                           <span className="text-slate-700">{c.suggestedResolution}</span>
                         </p>
                       </div>
@@ -494,14 +484,13 @@ export default function ConflictCenterPage() {
         </div>
       )}
 
-      {/* Backup Resource Finder Dialog */}
       <Dialog open={Boolean(backupTarget)} onOpenChange={(o) => !o && setBackupTarget(null)}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Backup Resource Recommendations</DialogTitle>
+            <DialogTitle>Assign Backup Employee</DialogTitle>
             <DialogDescription>
               {backupTarget &&
-                `Ranked eligible employees for ${
+                `Eligible employees for ${
                   brandMap.get(backupTarget.brandId ?? '')?.name ?? ''
                 } (${procMap.get(backupTarget.processId ?? '')?.shortCode ?? ''}) on ${
                   backupTarget.date
@@ -510,7 +499,7 @@ export default function ConflictCenterPage() {
           </DialogHeader>
 
           {loadingCandidates ? (
-            <LoadingState message="Evaluating pod members, skills, availability, and shift limits..." />
+            <LoadingState message="Finding eligible backup employees..." />
           ) : candidates.length === 0 ? (
             <EmptyState
               title="No eligible backup resources found"

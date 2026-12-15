@@ -81,7 +81,6 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
     shift?: 'GENERAL' | 'MORNING' | 'EVENING';
     compOff?: number;
   }> = [
-    // Pod Alpha (EMP-001 to EMP-008)
     { id: 'emp-001', code: 'EMP-001', name: 'Neha Sharma', podId: 'pod-alpha', role: 'POD_LEAD', skills: ['CS', 'ACC', 'RETENTION', 'NDR'], off: [0], maxBrands: 3 },
     { id: 'emp-002', code: 'EMP-002', name: 'Aarav Nair', podId: 'pod-alpha', role: 'AGENT', skills: ['CS', 'ACC', 'NDR'], off: [0], maxBrands: 2 },
     { id: 'emp-003', code: 'EMP-003', name: 'Diya Menon', podId: 'pod-alpha', role: 'AGENT', skills: ['CS', 'RETENTION'], off: [0], maxBrands: 2 },
@@ -91,7 +90,6 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
     { id: 'emp-007', code: 'EMP-007', name: 'Tanya Kapoor', podId: 'pod-alpha', role: 'SENIOR_AGENT', skills: ['CS', 'ACC', 'NDR'], off: [3], maxBrands: 2 },
     { id: 'emp-008', code: 'EMP-008', name: 'Arjun Bhatia', podId: 'pod-alpha', role: 'SPECIALIST', skills: ['CS', 'RETENTION', 'NDR'], off: [4], maxBrands: 3 },
 
-    // Pod Beta (EMP-009 to EMP-016)
     { id: 'emp-009', code: 'EMP-009', name: 'Karthik Reddy', podId: 'pod-beta', role: 'POD_LEAD', skills: ['CS', 'ACC', 'RETENTION', 'NDR'], off: [0], maxBrands: 3 },
     { id: 'emp-010', code: 'EMP-010', name: 'Kabir Joshi', podId: 'pod-beta', role: 'AGENT', skills: ['CS', 'NDR'], off: [1], maxBrands: 2 },
     { id: 'emp-011', code: 'EMP-011', name: 'Ananya Sengupta', podId: 'pod-beta', role: 'AGENT', skills: ['CS', 'RETENTION'], off: [0], maxBrands: 2 },
@@ -101,7 +99,6 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
     { id: 'emp-015', code: 'EMP-015', name: 'Riya Chatterjee', podId: 'pod-beta', role: 'AGENT', skills: ['ACC', 'NDR', 'RETENTION'], off: [0], maxBrands: 2 },
     { id: 'emp-016', code: 'EMP-016', name: 'Manav Khanna', podId: 'pod-beta', role: 'SPECIALIST', skills: ['CS', 'ACC', 'NDR'], off: [5], maxBrands: 3 },
 
-    // Pod Gamma (EMP-017 to EMP-024)
     { id: 'emp-017', code: 'EMP-017', name: 'Sneha Krishnan', podId: 'pod-gamma', role: 'POD_LEAD', skills: ['CS', 'ACC', 'RETENTION', 'NDR'], off: [0], maxBrands: 3 },
     { id: 'emp-018', code: 'EMP-018', name: 'Priya Deshmukh', podId: 'pod-gamma', role: 'AGENT', skills: ['CS', 'ACC', 'RETENTION'], off: [3], maxBrands: 2 },
     { id: 'emp-019', code: 'EMP-019', name: 'Vikram Malhotra', podId: 'pod-gamma', role: 'SENIOR_AGENT', skills: ['CS', 'NDR'], off: [0], maxBrands: 2 },
@@ -111,7 +108,6 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
     { id: 'emp-023', code: 'EMP-023', name: 'Kunal Tiwari', podId: 'pod-gamma', role: 'AGENT', skills: ['CS', 'ACC'], off: [6], maxBrands: 2 },
     { id: 'emp-024', code: 'EMP-024', name: 'Zoya Merchant', podId: 'pod-gamma', role: 'SPECIALIST', skills: ['CS', 'ACC', 'RETENTION', 'NDR'], off: [2], maxBrands: 3, compOff: 1 },
 
-    // Pod Delta (EMP-025 to EMP-032)
     { id: 'emp-025', code: 'EMP-025', name: 'Varun Choudhary', podId: 'pod-delta', role: 'POD_LEAD', skills: ['CS', 'ACC', 'RETENTION', 'NDR'], off: [0], maxBrands: 3 },
     { id: 'emp-026', code: 'EMP-026', name: 'Nandini Gokhale', podId: 'pod-delta', role: 'AGENT', skills: ['CS', 'ACC'], off: [1], maxBrands: 2, compOff: 2 },
     { id: 'emp-027', code: 'EMP-027', name: 'Harshvardhan Roy', podId: 'pod-delta', role: 'SENIOR_AGENT', skills: ['CS', 'RETENTION', 'NDR'], off: [4], maxBrands: 2 },
@@ -149,7 +145,6 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
 
   // 15 Brands: 12 Single-Resource (80%) + 3 Multi-Resource (20%)
   const brands: Brand[] = [
-    // Single-resource brands (12)
     {
       id: 'brd-001',
       brandCode: 'BRD-001',
@@ -294,7 +289,6 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
       createdAt: SEED_TS,
       updatedAt: SEED_TS,
     },
-    // Multi-resource brands (3)
     {
       id: 'brd-013',
       brandCode: 'BRD-013',
@@ -395,11 +389,6 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
     });
   };
 
-  // Single-resource brand processes & 1:1 dedicated assignments
-  // BRD-001 Aurelia Skincare -> EMP-002 (Aarav Nair) — SUNDAYS_AND_HOLIDAYS_OFF for ACC/NDR, 365_DAYS for CS?
-  // Note: If a single-resource brand runs SUNDAYS_AND_HOLIDAYS_OFF on all processes, it has 0 conflicts by default;
-  // if CS runs 365_DAYS with only 1 employee, weekly-off days either trigger preference override warning or need relief.
-  // Let's configure realistic variety!
   addProcAndRule({ id: 'proc-001-cs', code: 'BRD001-CS', brandId: 'brd-001', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addProcAndRule({ id: 'proc-001-acc', code: 'BRD001-ACC', brandId: 'brd-001', category: 'ACC', name: 'Abandoned Cart Conversion (ACC)', shortCode: 'ACC', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addProcAndRule({ id: 'proc-001-ndr', code: 'BRD001-NDR', brandId: 'brd-001', category: 'NDR', name: 'Non-Delivery Report (NDR)', shortCode: 'NDR', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
@@ -407,45 +396,38 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
   addAsgn('asgn-002', 'emp-002', 'brd-001', 'proc-001-acc');
   addAsgn('asgn-003', 'emp-002', 'brd-001', 'proc-001-ndr');
 
-  // BRD-002 Solstice Nutrition -> EMP-003 (Diya Menon) [Has approved leave Dec 15-16!]
+  // BRD-002 Solstice Nutrition: sole operator has approved leave Dec 15-16 to demonstrate single-resource gap
   addProcAndRule({ id: 'proc-002-cs', code: 'BRD002-CS', brandId: 'brd-002', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: 'PUBLIC_HOLIDAYS_OFF' });
   addProcAndRule({ id: 'proc-002-ret', code: 'BRD002-RET', brandId: 'brd-002', category: 'RETENTION', name: 'Retention', shortCode: 'RET', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addAsgn('asgn-004', 'emp-003', 'brd-002', 'proc-002-cs');
   addAsgn('asgn-005', 'emp-003', 'brd-002', 'proc-002-ret');
 
-  // BRD-003 Loom & Leaf Home -> EMP-004 (Rohan Kulkarni)
   addProcAndRule({ id: 'proc-003-cs', code: 'BRD003-CS', brandId: 'brd-003', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addProcAndRule({ id: 'proc-003-ndr', code: 'BRD003-NDR', brandId: 'brd-003', category: 'NDR', name: 'Non-Delivery Report (NDR)', shortCode: 'NDR', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addAsgn('asgn-006', 'emp-004', 'brd-003', 'proc-003-cs');
   addAsgn('asgn-007', 'emp-004', 'brd-003', 'proc-003-ndr');
 
-  // BRD-004 Verdant Brew Co. -> EMP-005 (Meera Iyer)
   addProcAndRule({ id: 'proc-004-cs', code: 'BRD004-CS', brandId: 'brd-004', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: 'PUBLIC_HOLIDAYS_OFF' });
   addProcAndRule({ id: 'proc-004-acc', code: 'BRD004-ACC', brandId: 'brd-004', category: 'ACC', name: 'Abandoned Cart Conversion (ACC)', shortCode: 'ACC', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addAsgn('asgn-008', 'emp-005', 'brd-004', 'proc-004-cs');
   addAsgn('asgn-009', 'emp-005', 'brd-004', 'proc-004-acc');
 
-  // BRD-005 UrbanStride Footwear -> EMP-010 (Kabir Joshi, CS 365_DAYS + NDR Sun/Hol off)
-  // Plus SECONDARY relief by Pod Specialist EMP-016 on EMP-010's Monday weekly off!
   addProcAndRule({ id: 'proc-005-cs', code: 'BRD005-CS', brandId: 'brd-005', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: '365_DAYS' });
   addProcAndRule({ id: 'proc-005-ndr', code: 'BRD005-NDR', brandId: 'brd-005', category: 'NDR', name: 'Non-Delivery Report (NDR)', shortCode: 'NDR', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addAsgn('asgn-010', 'emp-010', 'brd-005', 'proc-005-cs', 'PRIMARY');
   addAsgn('asgn-011', 'emp-010', 'brd-005', 'proc-005-ndr', 'PRIMARY');
   addAsgn('asgn-011b', 'emp-016', 'brd-005', 'proc-005-cs', 'SECONDARY');
 
-  // BRD-006 NaturaPet Essentials -> EMP-011 (Ananya Sengupta)
   addProcAndRule({ id: 'proc-006-cs', code: 'BRD006-CS', brandId: 'brd-006', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addProcAndRule({ id: 'proc-006-ret', code: 'BRD006-RET', brandId: 'brd-006', category: 'RETENTION', name: 'Retention', shortCode: 'RET', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addAsgn('asgn-012', 'emp-011', 'brd-006', 'proc-006-cs');
   addAsgn('asgn-013', 'emp-011', 'brd-006', 'proc-006-ret');
 
-  // BRD-007 Chronos Watchworks -> EMP-012 (Siddharth Rao)
   addProcAndRule({ id: 'proc-007-cs', code: 'BRD007-CS', brandId: 'brd-007', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: 'PUBLIC_HOLIDAYS_OFF' });
   addProcAndRule({ id: 'proc-007-acc', code: 'BRD007-ACC', brandId: 'brd-007', category: 'ACC', name: 'Abandoned Cart Conversion (ACC)', shortCode: 'ACC', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addAsgn('asgn-014', 'emp-012', 'brd-007', 'proc-007-cs');
   addAsgn('asgn-015', 'emp-012', 'brd-007', 'proc-007-acc');
 
-  // BRD-008 GlowCraft Cosmetics -> EMP-018 (Priya Deshmukh) + EMP-024 specialist relief
   addProcAndRule({ id: 'proc-008-cs', code: 'BRD008-CS', brandId: 'brd-008', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: '365_DAYS' });
   addProcAndRule({ id: 'proc-008-acc', code: 'BRD008-ACC', brandId: 'brd-008', category: 'ACC', name: 'Abandoned Cart Conversion (ACC)', shortCode: 'ACC', pattern: 'PUBLIC_HOLIDAYS_OFF' });
   addProcAndRule({ id: 'proc-008-ret', code: 'BRD008-RET', brandId: 'brd-008', category: 'RETENTION', name: 'Retention', shortCode: 'RET', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
@@ -454,7 +436,7 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
   addAsgn('asgn-018', 'emp-018', 'brd-008', 'proc-008-ret', 'PRIMARY');
   addAsgn('asgn-018b', 'emp-024', 'brd-008', 'proc-008-cs', 'SECONDARY');
 
-  // BRD-009 TerraRoast Coffee & BRD-010 PureThread Apparel -> BOTH managed by EMP-019 (Vikram Malhotra)
+  // BRD-009 and BRD-010 share one operator (EMP-019) to model multi-brand dependency
   addProcAndRule({ id: 'proc-009-cs', code: 'BRD009-CS', brandId: 'brd-009', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addProcAndRule({ id: 'proc-009-ndr', code: 'BRD009-NDR', brandId: 'brd-009', category: 'NDR', name: 'Non-Delivery Report (NDR)', shortCode: 'NDR', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addAsgn('asgn-019', 'emp-019', 'brd-009', 'proc-009-cs');
@@ -465,19 +447,16 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
   addAsgn('asgn-021', 'emp-019', 'brd-010', 'proc-010-cs');
   addAsgn('asgn-022', 'emp-019', 'brd-010', 'proc-010-ndr');
 
-  // BRD-011 Zenith Audio -> EMP-029 (Pranav Agarwal)
   addProcAndRule({ id: 'proc-011-cs', code: 'BRD011-CS', brandId: 'brd-011', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: 'PUBLIC_HOLIDAYS_OFF' });
   addProcAndRule({ id: 'proc-011-ndr', code: 'BRD011-NDR', brandId: 'brd-011', category: 'NDR', name: 'Non-Delivery Report (NDR)', shortCode: 'NDR', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addAsgn('asgn-023', 'emp-029', 'brd-011', 'proc-011-cs');
   addAsgn('asgn-024', 'emp-029', 'brd-011', 'proc-011-ndr');
 
-  // BRD-012 Bramble Kids -> EMP-030 (Kavya Hegde)
   addProcAndRule({ id: 'proc-012-cs', code: 'BRD012-CS', brandId: 'brd-012', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addProcAndRule({ id: 'proc-012-acc', code: 'BRD012-ACC', brandId: 'brd-012', category: 'ACC', name: 'Abandoned Cart Conversion (ACC)', shortCode: 'ACC', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF' });
   addAsgn('asgn-025', 'emp-030', 'brd-012', 'proc-012-cs');
   addAsgn('asgn-026', 'emp-030', 'brd-012', 'proc-012-acc');
 
-  // Multi-resource Brand 1: BRD-013 Veloce Athletics (EMP-013, EMP-014, EMP-015 + EMP-009 pod lead oversight)
   addProcAndRule({ id: 'proc-013-cs', code: 'BRD013-CS', brandId: 'brd-013', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: '365_DAYS', minStaff: 1, dayStaff: { 1: 2 } });
   addProcAndRule({ id: 'proc-013-acc', code: 'BRD013-ACC', brandId: 'brd-013', category: 'ACC', name: 'Abandoned Cart Conversion (ACC)', shortCode: 'ACC', pattern: 'PUBLIC_HOLIDAYS_OFF', minStaff: 1 });
   addProcAndRule({ id: 'proc-013-ndr', code: 'BRD013-NDR', brandId: 'brd-013', category: 'NDR', name: 'Non-Delivery Report (NDR)', shortCode: 'NDR', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF', minStaff: 1 });
@@ -488,7 +467,6 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
   addAsgn('asgn-031', 'emp-015', 'brd-013', 'proc-013-ndr', 'SECONDARY');
   addAsgn('asgn-031b', 'emp-016', 'brd-013', 'proc-013-cs', 'SECONDARY');
 
-  // Multi-resource Brand 2: BRD-014 Kinetix Smart Home (EMP-020, EMP-021, EMP-022, EMP-023)
   addProcAndRule({ id: 'proc-014-cs', code: 'BRD014-CS', brandId: 'brd-014', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: '365_DAYS', minStaff: 2 });
   addProcAndRule({ id: 'proc-014-ret', code: 'BRD014-RET', brandId: 'brd-014', category: 'RETENTION', name: 'Retention', shortCode: 'RET', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF', minStaff: 1 });
   addProcAndRule({ id: 'proc-014-ndr', code: 'BRD014-NDR', brandId: 'brd-014', category: 'NDR', name: 'Non-Delivery Report (NDR)', shortCode: 'NDR', pattern: 'PUBLIC_HOLIDAYS_OFF', minStaff: 1 });
@@ -501,7 +479,6 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
   addAsgn('asgn-038', 'emp-021', 'brd-014', 'proc-014-ndr', 'PRIMARY');
   addAsgn('asgn-039', 'emp-024', 'brd-014', 'proc-014-ndr', 'SECONDARY');
 
-  // Multi-resource Brand 3: BRD-015 Apex Botanics (EMP-026, EMP-027, EMP-028 + EMP-031, EMP-032)
   addProcAndRule({ id: 'proc-015-cs', code: 'BRD015-CS', brandId: 'brd-015', category: 'CS', name: 'Customer Support (CS)', shortCode: 'CS', pattern: '365_DAYS', minStaff: 1 });
   addProcAndRule({ id: 'proc-015-acc', code: 'BRD015-ACC', brandId: 'brd-015', category: 'ACC', name: 'Abandoned Cart Conversion (ACC)', shortCode: 'ACC', pattern: 'PUBLIC_HOLIDAYS_OFF', minStaff: 1 });
   addProcAndRule({ id: 'proc-015-ret', code: 'BRD015-RET', brandId: 'brd-015', category: 'RETENTION', name: 'Retention', shortCode: 'RET', pattern: 'SUNDAYS_AND_HOLIDAYS_OFF', minStaff: 1 });
@@ -512,7 +489,6 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
   addAsgn('asgn-044', 'emp-031', 'brd-015', 'proc-015-acc', 'SECONDARY');
   addAsgn('asgn-045', 'emp-032', 'brd-015', 'proc-015-cs', 'SECONDARY');
 
-  // Additional realistic specialist & pod-lead secondary assignments so all 32 team members participate
   addAsgn('asgn-046', 'emp-006', 'brd-004', 'proc-004-cs', 'SECONDARY');
   addAsgn('asgn-047', 'emp-007', 'brd-003', 'proc-003-cs', 'SECONDARY');
   addAsgn('asgn-048', 'emp-008', 'brd-001', 'proc-001-acc', 'BACKUP');
@@ -614,7 +590,6 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
     },
   ];
 
-  // Generate real initial December 2026 roster using the deterministic scheduling engine
   const generated = generateMonthlyRoster({
     month: 12,
     year: 2026,

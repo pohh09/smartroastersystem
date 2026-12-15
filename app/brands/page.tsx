@@ -16,7 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ContextBanner, InfoTip } from '@/components/ui/help';
+import { InfoTip } from '@/components/ui/help';
 import { Input, NativeSelect, Textarea } from '@/components/ui/input';
 import { EmptyState, ErrorState, LoadingState, StatusNotice } from '@/components/ui/states';
 import {
@@ -153,19 +153,14 @@ export default function BrandsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="D2C Brands"
-        description={`Managing ${snapshot.brands.length} client brands (${singleCount} single-resource, ${multiCount} multi-resource).`}
+        title="Brands"
+        description={`${snapshot.brands.length} D2C brands (${singleCount} single-staff, ${multiCount} multi-staff).`}
         actions={
           <Button onClick={openCreate}>
             <Plus className="h-4 w-4" />
             Add Brand
           </Button>
         }
-      />
-
-      <ContextBanner
-        title="Single-Resource vs. Multi-Resource Staffing Models"
-        description="Single-Resource brands (~80% of accounts) have 1 dedicated Primary operator handling all brand processes — if that operator is away, a Critical coverage gap is raised until a backup is assigned. Multi-Resource brands (~20%) have 2–3+ operators sharing coverage."
       />
 
       {notice && (
@@ -234,7 +229,7 @@ export default function BrandsPage() {
                   <TableHead>
                     <span className="inline-flex items-center gap-1">
                       Staffing Model
-                      <InfoTip text="Backup assignments are displayed for visibility but are not counted as Primary dedicated operators." />
+                      <InfoTip text="Backup employees are shown for relief visibility and are not counted as primary operators." />
                     </span>
                   </TableHead>
                   <TableHead>Assigned Employees</TableHead>
@@ -400,7 +395,7 @@ export default function BrandsPage() {
           <DialogHeader>
             <DialogTitle>{editing ? `Edit ${editing.name}` : 'Add D2C Brand'}</DialogTitle>
             <DialogDescription>
-              Configure client brand metadata, pod ownership, and default operating calendar.
+              Set brand details, pod ownership, and default working calendar.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">

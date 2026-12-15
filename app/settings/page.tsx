@@ -14,7 +14,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ContextBanner } from '@/components/ui/help';
 import { Input } from '@/components/ui/input';
 import { ErrorState, LoadingState, StatusNotice } from '@/components/ui/states';
 import { useRosterSnapshot } from '@/lib/hooks/useRosterSnapshot';
@@ -117,13 +116,8 @@ export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Settings & Scheduling Governance"
-        description="Configure global constraint priorities, work-rest policies, and database storage controls."
-      />
-
-      <ContextBanner
-        title="Scheduling Policy & Database Governance"
-        description="Changes to Scheduling Engine Policies immediately revalidate active unpublished rosters across all pods and brands. Sample dataset resets stay locked behind server-side admin authorization."
+        title="Settings"
+        description="Configure global scheduling rules and check database status."
       />
 
       {notice && (
@@ -137,9 +131,9 @@ export default function SettingsPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Scheduling Engine Policies</CardTitle>
+            <CardTitle>Scheduling Rules</CardTitle>
             <CardDescription>
-              Controls how hard constraints vs. soft preferences are evaluated during roster generation and validation.
+              Set how the scheduler balances staffing coverage and weekly-off preferences.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -216,7 +210,7 @@ export default function SettingsPage() {
 
               <Button type="submit" disabled={saving}>
                 <Save className="h-4 w-4" />
-                {saving ? 'Saving...' : 'Save Engine Settings'}
+                {saving ? 'Saving...' : 'Save Settings'}
               </Button>
             </form>
           </CardContent>

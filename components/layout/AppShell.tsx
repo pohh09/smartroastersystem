@@ -10,13 +10,13 @@ import {
   CalendarClock,
   CalendarDays,
   Cog,
+  Database,
   GitBranch,
   Layers,
   LayoutDashboard,
   Link2,
   Menu,
   Settings,
-  ShieldCheck,
   Users,
   X,
 } from 'lucide-react';
@@ -43,78 +43,78 @@ const NAV_GROUPS: NavGroup[] = [
         label: 'Dashboard',
         href: '/',
         icon: LayoutDashboard,
-        hint: 'Operational summary, workflow guide & live alerts',
+        hint: 'Workforce overview and next steps',
       },
     ],
   },
   {
-    heading: 'Setup & Workforce',
+    heading: 'Team & Setup',
     items: [
       {
         label: 'Employees',
         href: '/employees',
         icon: Users,
-        hint: 'Staff directory, skills, availability & weekly-off preferences',
+        hint: 'Team members, skills, and availability',
       },
       {
         label: 'Brands',
         href: '/brands',
         icon: Briefcase,
-        hint: 'Client D2C accounts and single vs. multi-resource models',
+        hint: 'Client brands and staffing models',
       },
       {
         label: 'Processes',
         href: '/processes',
         icon: Cog,
-        hint: 'CS, ACC, Retention, NDR & custom working-rule calendars',
+        hint: 'Processes, working calendars, and minimum staffing',
       },
       {
         label: 'Pods & Team Leads',
         href: '/pods',
         icon: Layers,
-        hint: 'Operational teams grouping employees, brands & pod leads',
+        hint: 'Operational teams and pod leads',
       },
       {
         label: 'Assignments',
         href: '/assignments',
         icon: Link2,
-        hint: 'Employee responsibilities mapped to brand processes',
+        hint: 'Assign employees to brands and processes',
       },
       {
         label: 'Leaves & Holidays',
         href: '/leaves',
         icon: CalendarClock,
-        hint: 'Leave approvals, comp-offs & regional public holidays',
+        hint: 'Leave approvals and public holidays',
       },
     ],
   },
   {
-    heading: 'Scheduling & Control',
+    heading: 'Scheduling',
     items: [
       {
         label: 'Monthly Roster',
         href: '/roster',
         icon: CalendarDays,
-        hint: 'Generate, inspect across 5 views, manually edit & publish',
+        hint: 'Generate, edit, validate, and publish schedules',
       },
       {
         label: 'Conflict Center',
         href: '/conflicts',
         icon: AlertTriangle,
-        hint: 'Inspect coverage gaps, rule clashes & find backups',
+        hint: 'Fix scheduling gaps and assign backups',
         badgeKey: 'conflicts',
       },
       {
         label: 'Reports',
         href: '/reports',
         icon: BarChart3,
-        hint: 'Coverage, attendance & conflict summaries with CSV export',
+        hint: 'Coverage and attendance CSV exports',
       },
       {
         label: 'Settings',
         href: '/settings',
         icon: Settings,
-        hint: 'Scheduling engine policies & storage diagnostics',
+        hint: 'Scheduling rules and database status',
       },
     ],
   },
@@ -143,13 +143,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const SidebarContent = (
     <div className="flex h-full flex-col bg-white border-r border-slate-200">
-      <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-slate-200 px-5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
+      <div className="flex h-15 shrink-0 items-center gap-2.5 border-b border-slate-200 px-5">
+        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-indigo-600 text-white">
           <GitBranch className="h-4 w-4" />
         </div>
         <div className="flex flex-col">
           <span className="text-sm font-bold tracking-tight text-slate-900">RosterFlow</span>
-          <span className="text-[11px] font-medium text-slate-500">Workforce Operations</span>
+          <span className="text-[11px] text-slate-500">Workforce Roster</span>
         </div>
       </div>
 
@@ -172,7 +172,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     title={item.hint}
                     onClick={() => setMobileOpen(false)}
                     className={cn(
-                      'flex items-center justify-between rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                      'flex items-center justify-between rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
                       isActive
                         ? 'bg-indigo-50 text-indigo-700'
                         : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
@@ -189,7 +189,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </span>
                     {item.badgeKey === 'conflicts' && openConflictsCount > 0 && (
                       <span
-                        title={`${openConflictsCount} unresolved critical conflict(s)`}
+                        title={`${openConflictsCount} critical conflict(s)`}
                         aria-label={`${openConflictsCount} critical conflicts`}
                         className="inline-flex min-w-5 items-center justify-center rounded-full bg-rose-100 px-1.5 py-0.5 text-[11px] font-semibold text-rose-700 whitespace-nowrap"
                       >
@@ -205,17 +205,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <div className="shrink-0 border-t border-slate-200 p-3.5">
-        <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-            <ShieldCheck className="h-3.5 w-3.5 text-indigo-600" />
-            <span>Constraint Engine Active</span>
-          </div>
-          <p className="mt-1 text-[11px] text-slate-500">
+        <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          <Database className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+          <span className="truncate">
             Storage:{' '}
-            <span className="font-medium text-slate-700">
+            <strong className="font-medium text-slate-800">
               {dbMode === 'mongodb' ? 'MongoDB Atlas/URI' : 'Local Persistent Store'}
-            </span>
-          </p>
+            </strong>
+          </span>
         </div>
       </div>
     </div>
@@ -223,12 +220,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900">
-      {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 lg:block sticky top-0 h-screen">
         {SidebarContent}
       </aside>
 
-      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
@@ -247,9 +242,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">
-        {/* Mobile Header */}
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 lg:hidden">
           <div className="flex items-center gap-2">
             <button
