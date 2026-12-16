@@ -18,6 +18,9 @@ export async function PATCH(
       const idx = db.brands.findIndex((b) => b.id === id);
       if (idx === -1) return null;
       const next = { ...db.brands[idx], ...parsed, updatedAt: now };
+      if (db.brands.some((b) => b.id !== id && b.brandCode === next.brandCode)) {
+        throw new Error(`Brand code ${next.brandCode} already exists`);
+      }
       db.brands[idx] = next;
       revalidateAllRostersInSnapshot(db, `Brand Updated (${next.name})`);
       return next;
@@ -26,6 +29,9 @@ export async function PATCH(
     if (!updated) return jsonError('Brand not found', 404);
     return jsonOk({ brand: updated });
   } catch (err) {
+    if (err instanceof Error && err.message.includes('already exists')) {
+      return jsonError(err.message, 409);
+    }
     return handleApiError(err);
   }
 }

@@ -16,13 +16,26 @@ export async function PATCH(
     const updated = await mutateSnapshot((db) => {
       const idx = db.pods.findIndex((p) => p.id === id);
       if (idx === -1) return null;
-      db.pods[idx] = { ...db.pods[idx], ...parsed, updatedAt: now };
+      const next = { ...db.pods[idx], ...parsed, updatedAt: now };
+      if (db.pods.some((p) => p.id !== id && p.podCode === next.podCode)) {
+        throw new Error(`Pod code ${next.podCode} already exists`);
+      }
+      if (next.leadEmployeeId && !db.employees.some((e) => e.id === next.leadEmployeeId)) {
+        throw new Error('NOT_FOUND:Selected pod lead employee was not found.');
+      }
+      db.pods[idx] = next;
       return db.pods[idx];
     });
 
     if (!updated) return jsonError('Pod not found', 404);
     return jsonOk({ pod: updated });
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('NOT_FOUND:')) {
+      return jsonError(err.message.slice('NOT_FOUND:'.length), 404);
+    }
+    if (err instanceof Error && err.message.includes('already exists')) {
+      return jsonError(err.message, 409);
+    }
     return handleApiError(err);
   }
 }

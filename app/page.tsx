@@ -32,6 +32,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
 import { useRosterSnapshot } from '@/lib/hooks/useRosterSnapshot';
 import { getRequiredStaffingForDate, isOperatingDay } from '@/lib/scheduling/calendar';
+import { isEmployeeOnApprovedLeave, isEmployeeUnavailable } from '@/lib/scheduling/validator';
 import { formatDisplayDate, getMonthDates } from '@/lib/utils';
 
 const POD_COLORS = ['#4f46e5', '#7c3aed', '#0ea5e9', '#10b981', '#f59e0b'];
@@ -47,9 +48,13 @@ export default function DashboardPage() {
   const activeEmployees = snapshot.employees.filter((e) => e.employmentStatus !== 'INACTIVE');
   const availableEmployees = activeEmployees.filter((e) => e.availability.isAvailable);
   const activeBrands = snapshot.brands.filter((b) => b.status === 'ACTIVE');
-  const activeProcesses = snapshot.processes.filter((p) => p.status === 'ACTIVE');
+  const activeBrandIds = new Set(activeBrands.map((b) => b.id));
+  const activeProcesses = snapshot.processes.filter(
+    (p) => p.status === 'ACTIVE' && activeBrandIds.has(p.brandId)
+  );
   const activePods = snapshot.pods.filter((p) => p.status === 'ACTIVE');
   const activeAssignments = snapshot.assignments.filter((a) => a.status === 'ACTIVE');
+  const employeeById = new Map(snapshot.employees.map((e) => [e.id, e]));
 
   const latestRoster =
     [...snapshot.rosters].sort((a, b) => {
@@ -101,9 +106,14 @@ export default function DashboardPage() {
     let filled = 0;
     if (latestRoster) {
       for (const dateStr of monthDates) {
-        const dayEntries = rosterEntries.filter(
-          (e) => e.date === dateStr && e.status === 'WORKING'
-        );
+        const dayEntries = rosterEntries.filter((e) => {
+          if (e.date !== dateStr || e.status !== 'WORKING') return false;
+          const emp = employeeById.get(e.employeeId);
+          if (!emp) return false;
+          if (isEmployeeOnApprovedLeave(emp.id, dateStr, snapshot.leaveRequests)) return false;
+          if (isEmployeeUnavailable(emp, dateStr).unavailable) return false;
+          return true;
+        });
         for (const proc of brandProcs) {
           const rule = rulesByProc.get(proc.id);
           if (!rule || !isOperatingDay(dateStr, rule.operatingPattern, snapshot.publicHolidays)) {

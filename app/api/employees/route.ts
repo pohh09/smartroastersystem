@@ -20,9 +20,19 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const parsed = EmployeeInputSchema.parse(body);
+    if (
+      parsed.availability.unavailableFrom &&
+      parsed.availability.unavailableTo &&
+      parsed.availability.unavailableTo < parsed.availability.unavailableFrom
+    ) {
+      return jsonError('Unavailability end date cannot be earlier than start date.', 400);
+    }
     const now = new Date().toISOString();
 
     const created = await mutateSnapshot((db) => {
+      if (!db.pods.some((p) => p.id === parsed.podId)) {
+        throw new Error('NOT_FOUND:Target pod not found.');
+      }
       if (db.employees.some((e) => e.employeeCode === parsed.employeeCode)) {
         throw new Error(`Employee code ${parsed.employeeCode} already exists`);
       }
@@ -42,6 +52,9 @@ export async function POST(req: NextRequest) {
 
     return jsonOk({ employee: created }, 201);
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('NOT_FOUND:')) {
+      return jsonError(err.message.slice('NOT_FOUND:'.length), 404);
+    }
     if (err instanceof Error && err.message.includes('already exists')) {
       return jsonError(err.message, 409);
     }

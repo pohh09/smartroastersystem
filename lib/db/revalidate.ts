@@ -3,6 +3,31 @@ import { backfillMissingRosterEntries } from '@/lib/scheduling/reconcile';
 import { validateRoster } from '@/lib/scheduling/validator';
 import { countInclusiveDays, getPreviousMonthYear } from '@/lib/utils';
 
+export function syncBrandResourceTypeInSnapshot(
+  db: RosterDatabaseSnapshot,
+  brandId: string,
+  now = new Date().toISOString()
+): void {
+  const distinctPrimaryStaff = new Set(
+    db.assignments
+      .filter(
+        (a) =>
+          a.brandId === brandId &&
+          a.status === 'ACTIVE' &&
+          a.allocationType !== 'BACKUP'
+      )
+      .map((a) => a.employeeId)
+  );
+  const brandIdx = db.brands.findIndex((b) => b.id === brandId);
+  if (brandIdx !== -1) {
+    db.brands[brandIdx] = {
+      ...db.brands[brandIdx],
+      resourceType: distinctPrimaryStaff.size > 1 ? 'MULTI_RESOURCE' : 'SINGLE_RESOURCE',
+      updatedAt: now,
+    };
+  }
+}
+
 export function reconcileCompOffBalance(
   db: RosterDatabaseSnapshot,
   prevLeave: LeaveRequest | null,

@@ -45,6 +45,7 @@ export default function ConflictCenterPage() {
   const [backupTarget, setBackupTarget] = React.useState<Conflict | null>(null);
   const [candidates, setCandidates] = React.useState<BackupCandidate[]>([]);
   const [loadingCandidates, setLoadingCandidates] = React.useState(false);
+  const [backupError, setBackupError] = React.useState<string | null>(null);
 
   const [repairOpen, setRepairOpen] = React.useState(false);
   const [repairLoading, setRepairLoading] = React.useState(false);
@@ -157,6 +158,7 @@ export default function ConflictCenterPage() {
   const openBackupFinder = async (conflict: Conflict) => {
     if (!activeRoster || !conflict.brandId || !conflict.processId) return;
     setBackupTarget(conflict);
+    setBackupError(null);
     setLoadingCandidates(true);
     setCandidates([]);
     try {
@@ -170,7 +172,7 @@ export default function ConflictCenterPage() {
       if (!res.ok) throw new Error(json.error || 'Failed to find backups');
       setCandidates(json.candidates ?? []);
     } catch (err) {
-      setNotice({ kind: 'error', message: err instanceof Error ? err.message : 'Lookup failed' });
+      setBackupError(err instanceof Error ? err.message : 'Lookup failed');
     } finally {
       setLoadingCandidates(false);
     }
@@ -179,6 +181,7 @@ export default function ConflictCenterPage() {
   const handleAssignBackup = async (employeeId: string) => {
     if (!activeRoster || !backupTarget || !backupTarget.brandId || !backupTarget.processId) return;
     setBusy(true);
+    setBackupError(null);
     try {
       const res = await fetch(`/api/rosters/${activeRoster.id}/backup`, {
         method: 'POST',
@@ -195,13 +198,16 @@ export default function ConflictCenterPage() {
       if (!res.ok) throw new Error(json.error || 'Backup assignment failed');
       const empName = empMap.get(employeeId)?.fullName ?? employeeId;
       setBackupTarget(null);
+      setBackupError(null);
       setNotice({
         kind: 'success',
         message: `Assigned ${empName} as backup coverage on ${backupTarget.date} and revalidated all brands.`,
       });
       await refresh();
     } catch (err) {
-      setNotice({ kind: 'error', message: err instanceof Error ? err.message : 'Assignment failed' });
+      const msg = err instanceof Error ? err.message : 'Assignment failed';
+      setBackupError(msg);
+      setNotice({ kind: 'error', message: msg });
     } finally {
       setBusy(false);
     }
@@ -501,7 +507,16 @@ export default function ConflictCenterPage() {
 
                     <div className="flex shrink-0 flex-wrap items-center gap-2">
                       {canFindBackup && (
-                        <Button size="sm" onClick={() => openBackupFinder(c)} disabled={busy}>
+                        <Button
+                          size="sm"
+                          onClick={() => openBackupFinder(c)}
+                          disabled={busy || isLockedPublished}
+                          title={
+                            isLockedPublished
+                              ? 'Published roster is locked. Generate a new draft version in Monthly Roster to assign backups.'
+                              : 'Find eligible backup candidates for this date'
+                          }
+                        >
                           <UserPlus className="h-3.5 w-3.5" />
                           Find Backup Resource
                         </Button>
@@ -536,7 +551,15 @@ export default function ConflictCenterPage() {
         </div>
       )}
 
-      <Dialog open={Boolean(backupTarget)} onOpenChange={(o) => !o && setBackupTarget(null)}>
+      <Dialog
+        open={Boolean(backupTarget)}
+        onOpenChange={(o) => {
+          if (!o) {
+            setBackupTarget(null);
+            setBackupError(null);
+          }
+        }}
+      >
         <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>Assign Backup Employee</DialogTitle>
@@ -549,6 +572,14 @@ export default function ConflictCenterPage() {
                 }.`}
             </DialogDescription>
           </DialogHeader>
+
+          {backupError && (
+            <StatusNotice
+              kind="error"
+              message={backupError}
+              onDismiss={() => setBackupError(null)}
+            />
+          )}
 
           {loadingCandidates ? (
             <LoadingState message="Finding eligible backup employees..." />

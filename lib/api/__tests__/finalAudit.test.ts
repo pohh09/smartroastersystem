@@ -45,6 +45,11 @@ import { POST as repairRoster } from '@/app/api/rosters/[id]/repair/route';
 import { POST as generateRoster } from '@/app/api/rosters/generate/route';
 import { POST as publishRoster } from '@/app/api/rosters/[id]/publish/route';
 import { PATCH as patchConflict } from '@/app/api/conflicts/[id]/route';
+import { POST as createAssignment } from '@/app/api/assignments/route';
+import { POST as createProcess } from '@/app/api/processes/route';
+import { POST as createEmployee } from '@/app/api/employees/route';
+import { PATCH as patchEntry } from '@/app/api/rosters/[id]/entries/route';
+import { GET as getHealth } from '@/app/api/health/route';
 
 function makeBackupReq(rosterId: string, body: Record<string, unknown>) {
   return new NextRequest(`http://localhost/api/rosters/${rosterId}/backup`, {
@@ -402,5 +407,109 @@ describe('Final Audit Verification', () => {
 
     // Silence unused import lint while keeping addDaysISO ready if needed
     expect(addDaysISO('2026-12-01', 1)).toBe('2026-12-02');
+  });
+
+  it('7. enforces referential integrity, date-range validation, non-empty manual WORKING allocations, and consistent health counts', async () => {
+    // Mismatched process/brand assignment rejected (400)
+    const badAsgn = await createAssignment(
+      new NextRequest('http://localhost/api/assignments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employeeId: 'emp-002',
+          brandId: 'brd-001',
+          processId: 'proc-002-cs',
+          allocationType: 'BACKUP',
+          shiftType: 'GENERAL',
+          status: 'ACTIVE',
+          effectiveFrom: '2026-12-01',
+        }),
+      })
+    );
+    expect(badAsgn.status).toBe(400);
+
+    // Inverted effective date range rejected (400)
+    const badRangeAsgn = await createAssignment(
+      new NextRequest('http://localhost/api/assignments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employeeId: 'emp-002',
+          brandId: 'brd-001',
+          processId: 'proc-001-cs',
+          allocationType: 'BACKUP',
+          shiftType: 'GENERAL',
+          status: 'ACTIVE',
+          effectiveFrom: '2026-12-15',
+          effectiveTo: '2026-12-05',
+        }),
+      })
+    );
+    expect(badRangeAsgn.status).toBe(400);
+
+    // Missing brand on POST /api/processes returns 404 (not 500)
+    const missingBrandProc = await createProcess(
+      new NextRequest('http://localhost/api/processes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          processCode: 'MISSING-CS',
+          brandId: 'nonexistent-brand',
+          name: 'Support',
+          shortCode: 'SUP',
+          category: 'CUSTOM',
+        }),
+      })
+    );
+    expect(missingBrandProc.status).toBe(404);
+
+    // Missing pod or inverted unavailability range on POST /api/employees rejected
+    const badPodEmp = await createEmployee(
+      new NextRequest('http://localhost/api/employees', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          employeeCode: 'EMP-999',
+          fullName: 'Audit Tester',
+          email: 'audit999@example.com',
+          podId: 'pod-missing',
+          role: 'AGENT',
+          skills: ['CS'],
+          joiningDate: '2026-12-01',
+        }),
+      })
+    );
+    expect(badPodEmp.status).toBe(404);
+
+    // Manual edit setting WORKING with 0 allocations returns 400
+    const roster = memDb.rosters[0];
+    const sampleEntry = memDb.rosterEntries.find((e) => e.rosterId === roster.id)!;
+    const emptyWorkingRes = await patchEntry(
+      new NextRequest(`http://localhost/api/rosters/${roster.id}/entries`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entryId: sampleEntry.id,
+          status: 'WORKING',
+          allocations: [],
+        }),
+      }),
+      { params: Promise.resolve({ id: roster.id }) }
+    );
+    expect(emptyWorkingRes.status).toBe(400);
+
+    // Health endpoint counts latest roster's open critical conflicts without double-counting superseded versions
+    roster.status = 'PUBLISHED';
+    await generateRoster(
+      new NextRequest('http://localhost/api/rosters/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ month: 12, year: 2026 }),
+      })
+    );
+    const healthRes = await getHealth();
+    expect(healthRes.status).toBe(200);
+    const healthJson = await healthRes.json();
+    expect(healthJson.openCriticalConflicts).toBe(5);
   });
 });

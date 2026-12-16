@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
 
     const result = await mutateSnapshot((db) => {
       const brand = db.brands.find((b) => b.id === parsed.brandId);
-      if (!brand) throw new Error('Target brand not found');
+      if (!brand) throw new Error('NOT_FOUND:Target brand not found');
 
       if (
         db.processes.some(
@@ -68,6 +68,9 @@ export async function POST(req: NextRequest) {
 
     return jsonOk(result, 201);
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('NOT_FOUND:')) {
+      return jsonError(err.message.slice('NOT_FOUND:'.length), 404);
+    }
     if (err instanceof Error && err.message.includes('already exists')) {
       return jsonError(err.message, 409);
     }

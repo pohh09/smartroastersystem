@@ -170,12 +170,12 @@ export default function SettingsPage() {
                   <Input
                     type="number"
                     min={4}
-                    max={14}
+                    max={6}
                     value={maxConsecutiveWorkingDays}
                     onChange={(e) => setMaxConsecutiveWorkingDays(Number(e.target.value))}
                   />
                   <p className="mt-1 text-[11px] text-slate-500">
-                    Allowed range: 4–14 days before a fatigue warning is emitted.
+                    Allowed range: 4–6 consecutive working days (mandatory 7-day rolling weekly-off protection caps values above 6).
                   </p>
                 </div>
               </div>

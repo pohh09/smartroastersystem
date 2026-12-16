@@ -7,9 +7,20 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     const { mode, data } = await getFullSnapshot();
-    const openCriticalConflicts = data.conflicts.filter(
-      (c) => c.status === 'OPEN' && c.severity === 'CRITICAL'
-    ).length;
+    const latestRoster =
+      [...data.rosters].sort((a, b) => {
+        if (b.year !== a.year) return b.year - a.year;
+        if (b.month !== a.month) return b.month - a.month;
+        return (b.version ?? 1) - (a.version ?? 1);
+      })[0] ?? null;
+    const openCriticalConflicts = latestRoster
+      ? data.conflicts.filter(
+          (c) =>
+            c.rosterId === latestRoster.id &&
+            c.status === 'OPEN' &&
+            c.severity === 'CRITICAL'
+        ).length
+      : 0;
     return jsonOk({
       ok: true,
       mode,

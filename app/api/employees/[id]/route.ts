@@ -27,6 +27,28 @@ export async function PATCH(
           : current.availability,
         updatedAt: now,
       };
+
+      if (!db.pods.some((p) => p.id === next.podId)) {
+        throw new Error('NOT_FOUND:Target pod not found.');
+      }
+      if (
+        next.availability.unavailableFrom &&
+        next.availability.unavailableTo &&
+        next.availability.unavailableTo < next.availability.unavailableFrom
+      ) {
+        throw new Error('BAD_REQUEST:Unavailability end date cannot be earlier than start date.');
+      }
+      if (db.employees.some((e) => e.id !== id && e.employeeCode === next.employeeCode)) {
+        throw new Error(`Employee code ${next.employeeCode} already exists`);
+      }
+      if (
+        db.employees.some(
+          (e) => e.id !== id && e.email.toLowerCase() === next.email.toLowerCase()
+        )
+      ) {
+        throw new Error(`Employee email ${next.email} already exists`);
+      }
+
       db.employees[idx] = next;
       revalidateAllRostersInSnapshot(db, `Employee Updated (${next.fullName})`);
       return next;
@@ -35,6 +57,15 @@ export async function PATCH(
     if (!updated) return jsonError('Employee not found', 404);
     return jsonOk({ employee: updated });
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('NOT_FOUND:')) {
+      return jsonError(err.message.slice('NOT_FOUND:'.length), 404);
+    }
+    if (err instanceof Error && err.message.startsWith('BAD_REQUEST:')) {
+      return jsonError(err.message.slice('BAD_REQUEST:'.length), 400);
+    }
+    if (err instanceof Error && err.message.includes('already exists')) {
+      return jsonError(err.message, 409);
+    }
     return handleApiError(err);
   }
 }

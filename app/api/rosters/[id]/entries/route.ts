@@ -16,6 +16,9 @@ export async function PATCH(
     const { id: rosterId } = await context.params;
     const body = await req.json();
     const parsed = UpdateRosterEntryInputSchema.parse(body);
+    if (parsed.status === 'WORKING' && parsed.allocations.length === 0) {
+      return jsonError('A WORKING entry must include at least one brand/process allocation.', 400);
+    }
     const now = new Date().toISOString();
 
     const result = await mutateSnapshot((db) => {

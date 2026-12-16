@@ -207,7 +207,7 @@ function MonthlyRosterContent() {
       setNotice({
         kind: json.isValid ? 'success' : 'error',
         message: json.isValid
-          ? `Generated ${MONTH_NAMES[selectedMonth - 1]} ${selectedYear} roster with 100% constraint satisfaction.`
+          ? `Generated ${MONTH_NAMES[selectedMonth - 1]} ${selectedYear} roster (${json.roster.summary.coveragePercentage}% coverage, 0 critical conflicts${json.roster.summary.warningConflicts > 0 ? `, ${json.roster.summary.warningConflicts} warning(s)` : ''}).`
           : `Generated ${MONTH_NAMES[selectedMonth - 1]} ${selectedYear} roster, but ${json.roster.summary.criticalConflicts} critical constraint conflict(s) require manager resolution.`,
       });
       await refresh();
@@ -275,6 +275,13 @@ function MonthlyRosterContent() {
   const handleSaveEntry = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeRoster || !editEntry) return;
+    if (editStatus === 'WORKING' && editAllocations.length === 0) {
+      setNotice({
+        kind: 'error',
+        message: 'A WORKING day must include at least one brand/process allocation.',
+      });
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch(`/api/rosters/${activeRoster.id}/entries`, {
@@ -1271,7 +1278,14 @@ function MonthlyRosterContent() {
               <Button type="button" variant="outline" onClick={() => setEditEntry(null)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy || isLockedPublished}>
+              <Button
+                type="submit"
+                disabled={
+                  busy ||
+                  isLockedPublished ||
+                  (editStatus === 'WORKING' && editAllocations.length === 0)
+                }
+              >
                 <CheckCircle2 className="h-4 w-4" />
                 {busy ? 'Revalidating...' : 'Save & Revalidate'}
               </Button>
