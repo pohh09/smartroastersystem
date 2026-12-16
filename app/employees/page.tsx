@@ -2,8 +2,9 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { CalendarDays, Pencil, Plus, Search, UserX } from 'lucide-react';
+import { CalendarDays, Pencil, Plus, Search, UserX, Wrench } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RepairDialog } from '@/components/roster/RepairDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -29,7 +30,8 @@ import {
 } from '@/components/ui/table';
 import type { Employee, EmployeeRole, EmploymentStatus, ShiftType, Weekday } from '@/lib/domain/types';
 import { useRosterSnapshot } from '@/lib/hooks/useRosterSnapshot';
-import { WEEKDAY_SHORT } from '@/lib/utils';
+import type { RepairChange, RepairUnfilledGap } from '@/lib/scheduling/repair';
+import { addDaysISO, WEEKDAY_SHORT } from '@/lib/utils';
 
 const ALL_SKILLS = ['CS', 'ACC', 'RETENTION', 'NDR'];
 const ALL_WEEKDAYS: Weekday[] = [0, 1, 2, 3, 4, 5, 6];
@@ -61,6 +63,16 @@ export default function EmployeesPage() {
   const [unavailableFrom, setUnavailableFrom] = React.useState('');
   const [unavailableTo, setUnavailableTo] = React.useState('');
   const [unavailableReason, setUnavailableReason] = React.useState('');
+
+  const [repairPrompt, setRepairPrompt] = React.useState<{
+    rosterId: string;
+    rosterTitle: string;
+    dates: string[];
+  } | null>(null);
+  const [repairOpen, setRepairOpen] = React.useState(false);
+  const [repairLoading, setRepairLoading] = React.useState(false);
+  const [repairChanges, setRepairChanges] = React.useState<RepairChange[]>([]);
+  const [repairUnfilled, setRepairUnfilled] = React.useState<RepairUnfilledGap[]>([]);
   const [preferredShift, setPreferredShift] = React.useState<ShiftType>('GENERAL');
   const [maxDailyBrands, setMaxDailyBrands] = React.useState(2);
 
@@ -185,6 +197,33 @@ export default function EmployeesPage() {
       if (!res.ok) throw new Error(json.error || 'Failed to save employee');
 
       setDialogOpen(false);
+      if (editing && (!isAvailable || Boolean(unavailableFrom))) {
+        const affectedDates: string[] = [];
+        if (unavailableFrom) {
+          const stop = unavailableTo && unavailableTo >= unavailableFrom ? unavailableTo : unavailableFrom;
+          let cur = unavailableFrom;
+          while (cur <= stop && affectedDates.length < 31) {
+            affectedDates.push(cur);
+            cur = addDaysISO(cur, 1);
+          }
+        }
+        const draftRoster = snapshot.rosters.find(
+          (r) =>
+            r.status !== 'PUBLISHED' &&
+            r.status !== 'NEEDS_REVISION' &&
+            (affectedDates.length === 0 ||
+              affectedDates.some(
+                (d) => Number(d.slice(0, 4)) === r.year && Number(d.slice(5, 7)) === r.month
+              ))
+        );
+        if (draftRoster && affectedDates.length > 0) {
+          setRepairPrompt({
+            rosterId: draftRoster.id,
+            rosterTitle: draftRoster.title,
+            dates: affectedDates,
+          });
+        }
+      }
       setNotice({
         kind: 'success',
         message: editing
@@ -245,6 +284,45 @@ export default function EmployeesPage() {
           message={notice.message}
           onDismiss={() => setNotice(null)}
         />
+      )}
+
+      {repairPrompt && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs text-indigo-900">
+          <span>
+            Availability updated for <strong>{repairPrompt.dates.join(', ')}</strong>. Preview
+            targeted coverage repair for <strong>{repairPrompt.rosterTitle}</strong> without
+            rebuilding the month.
+          </span>
+          <Button
+            size="sm"
+            onClick={async () => {
+              setRepairOpen(true);
+              setRepairLoading(true);
+              try {
+                const res = await fetch(`/api/rosters/${repairPrompt.rosterId}/repair`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ dates: repairPrompt.dates, preview: true }),
+                });
+                const json = await res.json();
+                if (!res.ok) throw new Error(json.error || 'Preview failed');
+                setRepairChanges(json.changes ?? []);
+                setRepairUnfilled(json.unfilled ?? []);
+              } catch (err) {
+                setRepairOpen(false);
+                setNotice({
+                  kind: 'error',
+                  message: err instanceof Error ? err.message : 'Preview failed',
+                });
+              } finally {
+                setRepairLoading(false);
+              }
+            }}
+          >
+            <Wrench className="h-3.5 w-3.5" />
+            Repair affected days
+          </Button>
+        </div>
       )}
 
       <Card>
@@ -706,6 +784,45 @@ export default function EmployeesPage() {
         loading={saving}
         onConfirm={handleDeactivate}
       />
+
+      {repairPrompt && (
+        <RepairDialog
+          open={repairOpen}
+          onOpenChange={setRepairOpen}
+          rosterTitle={repairPrompt.rosterTitle}
+          dates={repairPrompt.dates}
+          loading={repairLoading}
+          applying={saving}
+          changes={repairChanges}
+          unfilled={repairUnfilled}
+          onApply={async () => {
+            setSaving(true);
+            try {
+              const res = await fetch(`/api/rosters/${repairPrompt.rosterId}/repair`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ dates: repairPrompt.dates, preview: false }),
+              });
+              const json = await res.json();
+              if (!res.ok) throw new Error(json.error || 'Repair failed');
+              setRepairOpen(false);
+              setRepairPrompt(null);
+              setNotice({
+                kind: 'success',
+                message: `Applied ${json.changes?.length ?? 0} targeted repair(s) and revalidated.`,
+              });
+              await refresh();
+            } catch (err) {
+              setNotice({
+                kind: 'error',
+                message: err instanceof Error ? err.message : 'Repair failed',
+              });
+            } finally {
+              setSaving(false);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

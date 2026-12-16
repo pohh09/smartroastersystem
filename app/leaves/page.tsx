@@ -1,8 +1,9 @@
 'use client';
 
 import * as React from 'react';
-import { CalendarPlus, Check, Plus, Search, Trash2, X } from 'lucide-react';
+import { CalendarPlus, Check, Plus, Search, Trash2, Wrench, X } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RepairDialog } from '@/components/roster/RepairDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -28,6 +29,19 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { LeaveStatus, LeaveType } from '@/lib/domain/types';
 import { useRosterSnapshot } from '@/lib/hooks/useRosterSnapshot';
+import type { RepairChange, RepairUnfilledGap } from '@/lib/scheduling/repair';
+import { addDaysISO } from '@/lib/utils';
+
+function expandDatesInRange(start: string, end?: string): string[] {
+  const stop = end && end >= start ? end : start;
+  const out: string[] = [];
+  let cur = start;
+  while (cur <= stop && out.length < 31) {
+    out.push(cur);
+    cur = addDaysISO(cur, 1);
+  }
+  return out;
+}
 
 export default function LeavesAndHolidaysPage() {
   const { snapshot, loading, error, refresh } = useRosterSnapshot();
@@ -50,6 +64,16 @@ export default function LeavesAndHolidaysPage() {
   const [holidayDate, setHolidayDate] = React.useState('2026-12-31');
   const [holidayRegion, setHolidayRegion] = React.useState('IN');
   const [holidayDesc, setHolidayDesc] = React.useState('');
+
+  const [repairPrompt, setRepairPrompt] = React.useState<{
+    rosterId: string;
+    rosterTitle: string;
+    dates: string[];
+  } | null>(null);
+  const [repairOpen, setRepairOpen] = React.useState(false);
+  const [repairLoading, setRepairLoading] = React.useState(false);
+  const [repairChanges, setRepairChanges] = React.useState<RepairChange[]>([]);
+  const [repairUnfilled, setRepairUnfilled] = React.useState<RepairUnfilledGap[]>([]);
 
   if (loading) return <LoadingState message="Loading leave requests and public holidays..." />;
   if (error || !snapshot) return <ErrorState message={error ?? 'Failed to load'} onRetry={refresh} />;
@@ -101,6 +125,26 @@ export default function LeavesAndHolidaysPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Failed to submit leave');
       setLeaveDialog(false);
+      if (leaveStatus === 'APPROVED') {
+        const affectedDates = expandDatesInRange(startDate, endDate);
+        const matchingDraft = snapshot.rosters.find(
+          (r) =>
+            r.status !== 'PUBLISHED' &&
+            r.status !== 'NEEDS_REVISION' &&
+            affectedDates.some(
+              (d) => Number(d.slice(0, 4)) === r.year && Number(d.slice(5, 7)) === r.month
+            )
+        );
+        setRepairPrompt(
+          matchingDraft
+            ? {
+                rosterId: matchingDraft.id,
+                rosterTitle: matchingDraft.title,
+                dates: affectedDates,
+              }
+            : null
+        );
+      }
       setNotice({
         kind: 'success',
         message:
@@ -127,7 +171,31 @@ export default function LeavesAndHolidaysPage() {
           approvedBy: 'Operations Manager',
         }),
       });
-      if (!res.ok) throw new Error('Failed to update leave status');
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to update leave status');
+      if (nextStatus === 'APPROVED') {
+        const lv = snapshot.leaveRequests.find((l) => l.id === id);
+        if (lv) {
+          const affectedDates = expandDatesInRange(lv.startDate, lv.endDate);
+          const matchingDraft = snapshot.rosters.find(
+            (r) =>
+              r.status !== 'PUBLISHED' &&
+              r.status !== 'NEEDS_REVISION' &&
+              affectedDates.some(
+                (d) => Number(d.slice(0, 4)) === r.year && Number(d.slice(5, 7)) === r.month
+              )
+          );
+          setRepairPrompt(
+            matchingDraft
+              ? {
+                  rosterId: matchingDraft.id,
+                  rosterTitle: matchingDraft.title,
+                  dates: affectedDates,
+                }
+              : null
+          );
+        }
+      }
       setNotice({
         kind: 'success',
         message: `Leave marked ${nextStatus}. Active rosters automatically revalidated.`,
@@ -212,6 +280,45 @@ export default function LeavesAndHolidaysPage() {
           message={notice.message}
           onDismiss={() => setNotice(null)}
         />
+      )}
+
+      {repairPrompt && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs text-indigo-900">
+          <span>
+            Leave updated for <strong>{repairPrompt.dates.join(', ')}</strong>. Preview automated
+            coverage repairs for <strong>{repairPrompt.rosterTitle}</strong> without rebuilding the
+            full month.
+          </span>
+          <Button
+            size="sm"
+            onClick={async () => {
+              setRepairOpen(true);
+              setRepairLoading(true);
+              try {
+                const res = await fetch(`/api/rosters/${repairPrompt.rosterId}/repair`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ dates: repairPrompt.dates, preview: true }),
+                });
+                const json = await res.json();
+                if (!res.ok) throw new Error(json.error || 'Preview failed');
+                setRepairChanges(json.changes ?? []);
+                setRepairUnfilled(json.unfilled ?? []);
+              } catch (err) {
+                setRepairOpen(false);
+                setNotice({
+                  kind: 'error',
+                  message: err instanceof Error ? err.message : 'Preview failed',
+                });
+              } finally {
+                setRepairLoading(false);
+              }
+            }}
+          >
+            <Wrench className="h-3.5 w-3.5" />
+            Repair affected days
+          </Button>
+        </div>
       )}
 
       <Tabs defaultValue="leaves">
@@ -554,6 +661,45 @@ export default function LeavesAndHolidaysPage() {
         loading={saving}
         onConfirm={handleDeleteHoliday}
       />
+
+      {repairPrompt && (
+        <RepairDialog
+          open={repairOpen}
+          onOpenChange={setRepairOpen}
+          rosterTitle={repairPrompt.rosterTitle}
+          dates={repairPrompt.dates}
+          loading={repairLoading}
+          applying={saving}
+          changes={repairChanges}
+          unfilled={repairUnfilled}
+          onApply={async () => {
+            setSaving(true);
+            try {
+              const res = await fetch(`/api/rosters/${repairPrompt.rosterId}/repair`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ dates: repairPrompt.dates, preview: false }),
+              });
+              const json = await res.json();
+              if (!res.ok) throw new Error(json.error || 'Repair failed');
+              setRepairOpen(false);
+              setRepairPrompt(null);
+              setNotice({
+                kind: 'success',
+                message: `Applied ${json.changes?.length ?? 0} targeted repair(s) on ${repairPrompt.dates.join(', ')} and revalidated.`,
+              });
+              await refresh();
+            } catch (err) {
+              setNotice({
+                kind: 'error',
+                message: err instanceof Error ? err.message : 'Repair failed',
+              });
+            } finally {
+              setSaving(false);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

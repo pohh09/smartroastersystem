@@ -12,8 +12,10 @@ import {
   Search,
   ShieldAlert,
   UserPlus,
+  Wrench,
 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { RepairDialog } from '@/components/roster/RepairDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,6 +32,7 @@ import { EmptyState, ErrorState, LoadingState, StatusNotice } from '@/components
 import type { Conflict } from '@/lib/domain/types';
 import { useRosterSnapshot } from '@/lib/hooks/useRosterSnapshot';
 import type { BackupCandidate } from '@/lib/scheduling/backup';
+import type { RepairChange, RepairUnfilledGap } from '@/lib/scheduling/repair';
 
 export default function ConflictCenterPage() {
   const { snapshot, loading, error, refresh } = useRosterSnapshot();
@@ -42,6 +45,12 @@ export default function ConflictCenterPage() {
   const [backupTarget, setBackupTarget] = React.useState<Conflict | null>(null);
   const [candidates, setCandidates] = React.useState<BackupCandidate[]>([]);
   const [loadingCandidates, setLoadingCandidates] = React.useState(false);
+
+  const [repairOpen, setRepairOpen] = React.useState(false);
+  const [repairLoading, setRepairLoading] = React.useState(false);
+  const [repairDates, setRepairDates] = React.useState<string[]>([]);
+  const [repairChanges, setRepairChanges] = React.useState<RepairChange[]>([]);
+  const [repairUnfilled, setRepairUnfilled] = React.useState<RepairUnfilledGap[]>([]);
 
   if (loading) return <LoadingState message="Analyzing scheduling conflicts and coverage gaps..." />;
   if (error || !snapshot) return <ErrorState message={error ?? 'Failed to load'} onRetry={refresh} />;
@@ -243,6 +252,41 @@ export default function ConflictCenterPage() {
                   </option>
                 ))}
               </NativeSelect>
+            )}
+            {!isLockedPublished && openCritical.length > 0 && (
+              <Button
+                variant="outline"
+                disabled={busy || !activeRoster}
+                onClick={async () => {
+                  if (!activeRoster) return;
+                  const targetDates = Array.from(new Set(openCritical.map((c) => c.date))).sort();
+                  setRepairDates(targetDates);
+                  setRepairOpen(true);
+                  setRepairLoading(true);
+                  try {
+                    const res = await fetch(`/api/rosters/${activeRoster.id}/repair`, {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ dates: targetDates, preview: true }),
+                    });
+                    const json = await res.json();
+                    if (!res.ok) throw new Error(json.error || 'Preview failed');
+                    setRepairChanges(json.changes ?? []);
+                    setRepairUnfilled(json.unfilled ?? []);
+                  } catch (err) {
+                    setRepairOpen(false);
+                    setNotice({
+                      kind: 'error',
+                      message: err instanceof Error ? err.message : 'Preview failed',
+                    });
+                  } finally {
+                    setRepairLoading(false);
+                  }
+                }}
+              >
+                <Wrench className="h-4 w-4" />
+                Repair affected days
+              </Button>
             )}
             <Button variant="outline" onClick={handleRevalidate} disabled={busy || !activeRoster}>
               <RefreshCw className="h-4 w-4" />
@@ -554,6 +598,44 @@ export default function ConflictCenterPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {activeRoster && (
+        <RepairDialog
+          open={repairOpen}
+          onOpenChange={setRepairOpen}
+          rosterTitle={activeRoster.title}
+          dates={repairDates}
+          loading={repairLoading}
+          applying={busy}
+          changes={repairChanges}
+          unfilled={repairUnfilled}
+          onApply={async () => {
+            setBusy(true);
+            try {
+              const res = await fetch(`/api/rosters/${activeRoster.id}/repair`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ dates: repairDates, preview: false }),
+              });
+              const json = await res.json();
+              if (!res.ok) throw new Error(json.error || 'Repair failed');
+              setRepairOpen(false);
+              setNotice({
+                kind: 'success',
+                message: `Applied ${json.changes?.length ?? 0} targeted repair(s) and revalidated ${activeRoster.title}.`,
+              });
+              await refresh();
+            } catch (err) {
+              setNotice({
+                kind: 'error',
+                message: err instanceof Error ? err.message : 'Repair failed',
+              });
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
