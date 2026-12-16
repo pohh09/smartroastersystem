@@ -110,6 +110,7 @@ function MonthlyRosterContent() {
 
   const [selectedMonth, setSelectedMonth] = React.useState(12);
   const [selectedYear, setSelectedYear] = React.useState(2026);
+  const [selectedRosterId, setSelectedRosterId] = React.useState('');
   const [activeView, setActiveView] = React.useState('company');
   const [selectedPodId, setSelectedPodId] = React.useState('ALL');
   const [selectedBrandId, setSelectedBrandId] = React.useState('ALL');
@@ -160,9 +161,13 @@ function MonthlyRosterContent() {
   if (loading) return <LoadingState message="Loading roster workspace..." />;
   if (error || !snapshot) return <ErrorState message={error ?? 'Failed to load'} onRetry={refresh} />;
 
-  const activeRoster = snapshot.rosters.find(
-    (r) => r.month === selectedMonth && r.year === selectedYear
-  );
+  const monthRosters = snapshot.rosters
+    .filter((r) => r.month === selectedMonth && r.year === selectedYear)
+    .sort((a, b) => (b.version ?? 1) - (a.version ?? 1));
+  const activeRoster =
+    monthRosters.find((r) => r.id === selectedRosterId) ?? monthRosters[0] ?? null;
+  const isLockedPublished =
+    activeRoster?.status === 'PUBLISHED' || activeRoster?.status === 'NEEDS_REVISION';
   const monthDates = getMonthDates(selectedYear, selectedMonth);
 
   const empMap = new Map(snapshot.employees.map((e) => [e.id, e]));
@@ -198,6 +203,7 @@ function MonthlyRosterContent() {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Failed to generate roster');
+      if (json.roster?.id) setSelectedRosterId(json.roster.id);
       setNotice({
         kind: json.isValid ? 'success' : 'error',
         message: json.isValid
@@ -344,6 +350,20 @@ function MonthlyRosterContent() {
                 </option>
               ))}
             </NativeSelect>
+            {monthRosters.length > 1 && activeRoster && (
+              <NativeSelect
+                aria-label="Select roster version"
+                value={activeRoster.id}
+                onChange={(e) => setSelectedRosterId(e.target.value)}
+                className="w-44"
+              >
+                {monthRosters.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    v{r.version ?? 1} · {r.status.replace('_', ' ')}
+                  </option>
+                ))}
+              </NativeSelect>
+            )}
             <Button
               onClick={() => (activeRoster ? setRegenConfirmOpen(true) : handleGenerate(false))}
               disabled={busy}
@@ -363,19 +383,27 @@ function MonthlyRosterContent() {
                   Validate
                 </Button>
                 <Button
-                  variant={activeRoster.summary.criticalConflicts === 0 ? 'default' : 'outline'}
+                  variant={
+                    activeRoster.summary.criticalConflicts === 0 && !isLockedPublished
+                      ? 'default'
+                      : 'outline'
+                  }
                   onClick={handlePublish}
-                  disabled={busy}
+                  disabled={busy || activeRoster.status === 'PUBLISHED'}
                   title={
-                    activeRoster.summary.criticalConflicts > 0
-                      ? `Blocked: ${activeRoster.summary.criticalConflicts} unresolved critical conflict(s)`
-                      : 'Publish validated roster'
+                    activeRoster.status === 'PUBLISHED'
+                      ? 'This roster version is already published'
+                      : activeRoster.summary.criticalConflicts > 0
+                        ? `Blocked: ${activeRoster.summary.criticalConflicts} unresolved critical conflict(s)`
+                        : 'Publish validated roster'
                   }
                 >
                   <Send className="h-4 w-4" />
-                  {activeRoster.summary.criticalConflicts > 0
-                    ? `Publish (Blocked: ${activeRoster.summary.criticalConflicts})`
-                    : 'Publish'}
+                  {activeRoster.status === 'PUBLISHED'
+                    ? 'Published'
+                    : activeRoster.summary.criticalConflicts > 0
+                      ? `Publish (Blocked: ${activeRoster.summary.criticalConflicts})`
+                      : 'Publish'}
                 </Button>
               </>
             )}
@@ -418,7 +446,7 @@ function MonthlyRosterContent() {
                           : 'danger'
                     }
                   >
-                    {activeRoster.status}
+                    {activeRoster.status.replace('_', ' ')}
                   </Badge>
                 </div>
               </CardContent>
@@ -484,6 +512,20 @@ function MonthlyRosterContent() {
               </CardContent>
             </Card>
           </div>
+
+          {isLockedPublished && (
+            <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+              <span>
+                {activeRoster.status === 'NEEDS_REVISION'
+                  ? 'This published roster has new conflicts caused by recent data changes. Published entries stay locked — create a new draft version to revise and republish.'
+                  : 'This roster version is published and locked. Regenerating creates a new editable draft version without modifying published history.'}
+              </span>
+              <Button size="sm" variant="outline" onClick={() => handleGenerate(true)} disabled={busy}>
+                <RefreshCw className="h-3.5 w-3.5" />
+                Create New Draft Version
+              </Button>
+            </div>
+          )}
 
           {rosterConflicts.some((c) => c.severity === 'CRITICAL') && (
             <div className="flex flex-col gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 sm:flex-row sm:items-center sm:justify-between">
@@ -1219,11 +1261,17 @@ function MonthlyRosterContent() {
               />
             </div>
 
+            {isLockedPublished && (
+              <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                Published rosters cannot be edited directly. Create a new draft version first.
+              </div>
+            )}
+
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEditEntry(null)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
+              <Button type="submit" disabled={busy || isLockedPublished}>
                 <CheckCircle2 className="h-4 w-4" />
                 {busy ? 'Revalidating...' : 'Save & Revalidate'}
               </Button>
@@ -1235,7 +1283,11 @@ function MonthlyRosterContent() {
         open={regenConfirmOpen}
         onOpenChange={setRegenConfirmOpen}
         title={`Regenerate ${MONTH_NAMES[selectedMonth - 1]} ${selectedYear} Roster?`}
-        description="Regenerating recomputes the entire month from scratch and replaces manual cell edits. Use 'Regenerate Keeping Manual Edits' in the conflict banner if you want to preserve manual overrides."
+        description={
+          isLockedPublished
+            ? 'The published version will stay locked and unchanged. A new editable draft version will be created for this month.'
+            : "Regenerating recomputes the entire month from scratch and replaces manual cell edits. Use 'Regenerate Keeping Manual Edits' in the conflict banner if you want to preserve manual overrides."
+        }
         confirmLabel="Regenerate Full Month"
         destructive
         loading={busy}

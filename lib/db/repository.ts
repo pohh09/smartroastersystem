@@ -225,14 +225,20 @@ export async function saveGeneratedRoster(
   entries: RosterEntry[],
   conflicts: Conflict[]
 ): Promise<void> {
+  const isPublishedLike = (r: { status: string }) =>
+    r.status === 'PUBLISHED' || r.status === 'NEEDS_REVISION';
+
   if (!isMongoConfigured()) {
     await mutateSnapshot((db) => {
       const matchingRosterIds = new Set(
         db.rosters
-          .filter((r) => (r.month === roster.month && r.year === roster.year) || r.id === roster.id)
+          .filter(
+            (r) =>
+              (r.month === roster.month && r.year === roster.year && !isPublishedLike(r)) ||
+              r.id === roster.id
+          )
           .map((r) => r.id)
       );
-      matchingRosterIds.add(roster.id);
 
       db.rosters = db.rosters.filter((r) => !matchingRosterIds.has(r.id));
       db.rosterEntries = db.rosterEntries.filter((e) => !matchingRosterIds.has(e.rosterId));
@@ -245,12 +251,20 @@ export async function saveGeneratedRoster(
   }
 
   await connectToMongo();
+  // Drop legacy unique index `{ year: 1, month: 1 }` if present so published + draft versions coexist
+  await RosterModel.collection.dropIndex('year_1_month_1').catch(() => {});
+
   const oldRosters = await RosterModel.find({
-    $or: [{ month: roster.month, year: roster.year }, { id: roster.id }],
+    $or: [
+      {
+        month: roster.month,
+        year: roster.year,
+        status: { $nin: ['PUBLISHED', 'NEEDS_REVISION'] },
+      },
+      { id: roster.id },
+    ],
   }).lean();
-  const oldIds = Array.from(
-    new Set([...oldRosters.map((r) => r.id), roster.id])
-  );
+  const oldIds = Array.from(new Set([...oldRosters.map((r) => r.id), roster.id]));
 
   await Promise.all([
     RosterModel.deleteMany({ id: { $in: oldIds } }),

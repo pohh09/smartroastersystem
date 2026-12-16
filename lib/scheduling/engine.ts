@@ -33,6 +33,7 @@ import {
 export interface ScheduleGenerationInput {
   month: number;
   year: number;
+  version?: number;
   title?: string;
   rosterId?: string;
   employees: Employee[];
@@ -399,6 +400,7 @@ export function generateMonthlyRoster(
     id: rosterId,
     month,
     year,
+    version: input.version ?? 1,
     title: rosterTitle,
     status: validation.isValid ? 'VALIDATED' : 'CONFLICTED',
     generatedAt: now,

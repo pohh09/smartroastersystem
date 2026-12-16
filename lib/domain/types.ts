@@ -25,7 +25,7 @@ export type LeaveType = 'PLANNED' | 'SICK' | 'EMERGENCY' | 'COMP_OFF';
 
 export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
-export type RosterStatus = 'DRAFT' | 'VALIDATED' | 'CONFLICTED' | 'PUBLISHED';
+export type RosterStatus = 'DRAFT' | 'VALIDATED' | 'CONFLICTED' | 'PUBLISHED' | 'NEEDS_REVISION';
 
 export type RosterDayStatus =
   | 'WORKING'
@@ -234,6 +234,7 @@ export interface Roster {
   id: string;
   month: number;
   year: number;
+  version?: number;
   title: string;
   status: RosterStatus;
   generatedAt: string;

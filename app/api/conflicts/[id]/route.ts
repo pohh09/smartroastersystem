@@ -50,12 +50,15 @@ export async function PATCH(
           (c) => c.status === 'OPEN' && c.severity === 'WARNING'
         ).length;
         const currentRoster = db.rosters[rosterIdx];
-        const nextStatus =
-          totalCritical > 0
+        const wasPublished =
+          currentRoster.status === 'PUBLISHED' || currentRoster.status === 'NEEDS_REVISION';
+        const nextStatus = wasPublished
+          ? totalCritical > 0
+            ? 'NEEDS_REVISION'
+            : 'PUBLISHED'
+          : totalCritical > 0
             ? 'CONFLICTED'
-            : currentRoster.status === 'PUBLISHED'
-              ? 'PUBLISHED'
-              : 'VALIDATED';
+            : 'VALIDATED';
         db.rosters[rosterIdx] = {
           ...currentRoster,
           status: nextStatus,

@@ -77,6 +77,11 @@ export async function POST(
     const result = await mutateSnapshot((db) => {
       const roster = db.rosters.find((r) => r.id === rosterId);
       if (!roster) return null;
+      if (roster.status === 'PUBLISHED' || roster.status === 'NEEDS_REVISION') {
+        throw new Error(
+          'PUBLISHED_LOCKED:Published roster entries cannot be modified directly. Create a new draft version to assign backup coverage.'
+        );
+      }
 
       const rule = db.workingRules.find((r) => r.processId === parsed.processId);
       const shiftType = rule?.shiftType ?? 'GENERAL';
@@ -167,6 +172,9 @@ export async function POST(
     if (!result) return jsonError('Roster not found', 404);
     return jsonOk(result);
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PUBLISHED_LOCKED:')) {
+      return jsonError(err.message.slice('PUBLISHED_LOCKED:'.length), 409);
+    }
     if (err instanceof Error && err.message.startsWith('WEEKLY_OFF_VIOLATION:')) {
       return jsonError(err.message.slice('WEEKLY_OFF_VIOLATION:'.length), 409);
     }

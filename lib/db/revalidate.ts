@@ -29,29 +29,35 @@ export function revalidateAllRostersInSnapshot(
   const now = new Date().toISOString();
 
   db.rosters = db.rosters.map((roster) => {
-    // Preserve published roster history completely untouched
-    if (roster.status === 'PUBLISHED') {
-      return roster;
-    }
+    const isPublishedLike =
+      roster.status === 'PUBLISHED' || roster.status === 'NEEDS_REVISION';
 
     const existingEntries = db.rosterEntries.filter((e) => e.rosterId === roster.id);
-    const { entries, addedCount } = backfillMissingRosterEntries({
-      roster,
-      existingEntries,
-      employees: db.employees,
-      brands: db.brands,
-      processes: db.processes,
-      workingRules: db.workingRules,
-      assignments: db.assignments,
-      publicHolidays: db.publicHolidays,
-      leaveRequests: db.leaveRequests,
-    });
+    let entries = existingEntries;
+    let addedCount = 0;
 
-    if (addedCount > 0) {
-      db.rosterEntries = [
-        ...db.rosterEntries.filter((e) => e.rosterId !== roster.id),
-        ...entries,
-      ];
+    // Never backfill or mutate entries on a published roster; only revalidate existing entries for newly created gaps
+    if (!isPublishedLike) {
+      const backfilled = backfillMissingRosterEntries({
+        roster,
+        existingEntries,
+        employees: db.employees,
+        brands: db.brands,
+        processes: db.processes,
+        workingRules: db.workingRules,
+        assignments: db.assignments,
+        publicHolidays: db.publicHolidays,
+        leaveRequests: db.leaveRequests,
+      });
+      entries = backfilled.entries;
+      addedCount = backfilled.addedCount;
+
+      if (addedCount > 0) {
+        db.rosterEntries = [
+          ...db.rosterEntries.filter((e) => e.rosterId !== roster.id),
+          ...entries,
+        ];
+      }
     }
 
     const previousMonthEntries = getPreviousMonthEntriesForRoster(
@@ -118,6 +124,35 @@ export function revalidateAllRostersInSnapshot(
     const openWarning = mergedConflicts.filter(
       (c) => c.status === 'OPEN' && c.severity === 'WARNING'
     ).length;
+
+    if (isPublishedLike) {
+      const nextPubStatus = detectedCritical > 0 ? 'NEEDS_REVISION' : 'PUBLISHED';
+      const statusChanged = nextPubStatus !== roster.status;
+      return {
+        ...roster,
+        status: nextPubStatus,
+        summary: {
+          ...validation.summary,
+          criticalConflicts: detectedCritical,
+          warningConflicts: openWarning,
+        },
+        auditLog: statusChanged
+          ? [
+              ...roster.auditLog.slice(-19),
+              {
+                timestamp: now,
+                action: nextPubStatus === 'NEEDS_REVISION' ? 'NEEDS_REVISION' : 'REVALIDATED',
+                actor,
+                details:
+                  nextPubStatus === 'NEEDS_REVISION'
+                    ? `Published roster flagged as Needs Revision: ${detectedCritical} critical conflict(s) detected after data change.`
+                    : 'All post-publish critical gaps cleared.',
+              },
+            ]
+          : roster.auditLog,
+        updatedAt: statusChanged ? now : roster.updatedAt,
+      };
+    }
 
     const nextStatus = detectedCritical > 0 ? 'CONFLICTED' : 'VALIDATED';
     const backfillNote = addedCount > 0 ? ` Backfilled ${addedCount} unassigned/constraint entries.` : '';

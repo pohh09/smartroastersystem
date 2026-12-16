@@ -207,10 +207,11 @@ const RosterSchema = new Schema<Roster>(
     id: { type: String, required: true, unique: true, index: true },
     month: { type: Number, required: true, min: 1, max: 12 },
     year: { type: Number, required: true },
+    version: { type: Number, default: 1 },
     title: { type: String, required: true },
     status: {
       type: String,
-      enum: ['DRAFT', 'VALIDATED', 'CONFLICTED', 'PUBLISHED'],
+      enum: ['DRAFT', 'VALIDATED', 'CONFLICTED', 'PUBLISHED', 'NEEDS_REVISION'],
       default: 'DRAFT',
       index: true,
     },
@@ -221,7 +222,7 @@ const RosterSchema = new Schema<Roster>(
   },
   createBaseOptions()
 );
-RosterSchema.index({ year: 1, month: 1 }, { unique: true });
+RosterSchema.index({ year: 1, month: 1, version: 1 });
 
 const RosterEntrySchema = new Schema<RosterEntry>(
   {

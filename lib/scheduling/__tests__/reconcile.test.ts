@@ -329,13 +329,18 @@ describe('Post-generation Employee Backfill & Brand-Specific Holiday Rules', () 
       updatedAt: TS,
     };
 
+    const sundayOffRule: WorkingRule = {
+      ...ruleHol,
+      operatingPattern: 'SUNDAYS_AND_HOLIDAYS_OFF',
+    };
+
     const generated = generateMonthlyRoster({
       month: 12,
       year: 2026,
       employees: [e1],
       brands: [brandHolidayOff],
       processes: [procHol],
-      workingRules: [ruleHol],
+      workingRules: [sundayOffRule],
       assignments: [asgn1],
       publicHolidays: [christmas],
       leaveRequests: [],
@@ -355,7 +360,7 @@ describe('Post-generation Employee Backfill & Brand-Specific Holiday Rules', () 
       employees: [e1, e2],
       brands: [brandHolidayOff],
       processes: [procHol],
-      workingRules: [ruleHol],
+      workingRules: [sundayOffRule],
       assignments: [asgn1],
       publicHolidays: [christmas],
       leaveRequests: [],

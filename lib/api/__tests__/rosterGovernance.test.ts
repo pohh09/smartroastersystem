@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import type { RosterDatabaseSnapshot } from '@/lib/domain/types';
+import type { Roster, Conflict, RosterDatabaseSnapshot, RosterEntry } from '@/lib/domain/types';
 import { buildInitialSeedData } from '@/lib/db/seedData';
 import { revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
 
@@ -14,12 +14,28 @@ vi.mock('@/lib/db/repository', () => ({
     memDb = clone;
     return res;
   }),
-  saveGeneratedRoster: vi.fn(async () => {}),
+  saveGeneratedRoster: vi.fn(async (roster: Roster, entries: RosterEntry[], conflicts: Conflict[]) => {
+    // Deliberately mirrors old bug until fixed or delegates once helper exists
+    const matchingIds = new Set(
+      memDb.rosters
+        .filter((r) => (r.month === roster.month && r.year === roster.year && r.status !== 'PUBLISHED' && r.status !== 'NEEDS_REVISION') || r.id === roster.id)
+        .map((r) => r.id)
+    );
+    matchingIds.add(roster.id);
+    memDb.rosters = memDb.rosters.filter((r) => !matchingIds.has(r.id));
+    memDb.rosterEntries = memDb.rosterEntries.filter((e) => !matchingIds.has(e.rosterId));
+    memDb.conflicts = memDb.conflicts.filter((c) => !matchingIds.has(c.rosterId));
+    memDb.rosters.push(roster);
+    memDb.rosterEntries.push(...entries);
+    memDb.conflicts.push(...conflicts);
+  }),
 }));
 
 import { PATCH as patchConflict } from '@/app/api/conflicts/[id]/route';
 import { POST as assignBackup } from '@/app/api/rosters/[id]/backup/route';
+import { PATCH as patchEntry } from '@/app/api/rosters/[id]/entries/route';
 import { POST as publishRoster } from '@/app/api/rosters/[id]/publish/route';
+import { POST as generateRoster } from '@/app/api/rosters/generate/route';
 
 describe('P0-2: Critical conflicts are non-dismissible and block publishing', () => {
   beforeEach(() => {
@@ -195,5 +211,85 @@ describe('P0-3: Backup assignment revalidates without auto-resolving and rejects
     });
     const badBkpRes = await assignBackup(badBkpReq, { params: Promise.resolve({ id: roster.id }) });
     expect(badBkpRes.status).toBe(409);
+  });
+});
+
+describe('P0-4: Protect published rosters and track Needs Revision state', () => {
+  beforeEach(() => {
+    memDb = buildInitialSeedData();
+  });
+
+  it('keeps the published roster unchanged, creates a new draft version on regeneration, blocks direct edits, and flags NEEDS_REVISION when a post-publish change breaks coverage', async () => {
+    const pubRoster = memDb.rosters[0];
+    pubRoster.status = 'PUBLISHED';
+    pubRoster.publishedAt = '2026-12-01T10:00:00.000Z';
+    const originalEntriesSnapshot = structuredClone(
+      memDb.rosterEntries.filter((e) => e.rosterId === pubRoster.id)
+    );
+
+    // 1. Regenerating the same month creates a new draft version without deleting or mutating the published roster
+    const genReq = new NextRequest('http://localhost/api/rosters/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ month: 12, year: 2026 }),
+    });
+    const genRes = await generateRoster(genReq);
+    expect(genRes.status).toBe(201);
+    const genJson = await genRes.json();
+
+    expect(genJson.roster.id).not.toBe(pubRoster.id);
+    expect(memDb.rosters.some((r) => r.id === pubRoster.id && r.status === 'PUBLISHED')).toBe(true);
+    expect(memDb.rosters.filter((r) => r.month === 12 && r.year === 2026).length).toBe(2);
+    expect(memDb.rosterEntries.filter((e) => e.rosterId === pubRoster.id)).toEqual(
+      originalEntriesSnapshot
+    );
+
+    // 2. Direct manual edit or backup assignment on published roster must be blocked (409)
+    const sampleEntry = originalEntriesSnapshot[0];
+    const editReq = new NextRequest(`http://localhost/api/rosters/${pubRoster.id}/entries`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        entryId: sampleEntry.id,
+        status: 'WEEKLY_OFF',
+        allocations: [],
+      }),
+    });
+    const editRes = await patchEntry(editReq, { params: Promise.resolve({ id: pubRoster.id }) });
+    expect(editRes.status).toBe(409);
+
+    // 3. Post-publish change (e.g. approved leave on a scheduled operator) keeps published entries untouched
+    // and transitions published roster to NEEDS_REVISION with newly detected critical conflicts
+    const targetEntry = originalEntriesSnapshot.find(
+      (e) => e.date === '2026-12-10' && e.status === 'WORKING' && e.allocations.length > 0
+    )!;
+    memDb.leaveRequests.push({
+      id: 'leave-post-pub',
+      employeeId: targetEntry.employeeId,
+      leaveType: 'EMERGENCY',
+      startDate: '2026-12-10',
+      endDate: '2026-12-10',
+      status: 'APPROVED',
+      reason: 'Sudden leave after publishing',
+      createdAt: '2026-12-05T00:00:00.000Z',
+      updatedAt: '2026-12-05T00:00:00.000Z',
+    });
+
+    revalidateAllRostersInSnapshot(memDb, 'Post-Publish Leave Approved');
+
+    const refreshedPub = memDb.rosters.find((r) => r.id === pubRoster.id)!;
+    expect(refreshedPub.status).toBe('NEEDS_REVISION');
+    expect(memDb.rosterEntries.filter((e) => e.rosterId === pubRoster.id)).toEqual(
+      originalEntriesSnapshot
+    );
+    expect(
+      memDb.conflicts.some(
+        (c) =>
+          c.rosterId === pubRoster.id &&
+          c.date === '2026-12-10' &&
+          c.severity === 'CRITICAL' &&
+          c.employeeId === targetEntry.employeeId
+      )
+    ).toBe(true);
   });
 });

@@ -21,6 +21,11 @@ export async function PATCH(
     const result = await mutateSnapshot((db) => {
       const roster = db.rosters.find((r) => r.id === rosterId);
       if (!roster) return null;
+      if (roster.status === 'PUBLISHED' || roster.status === 'NEEDS_REVISION') {
+        throw new Error(
+          'PUBLISHED_LOCKED:Published roster entries cannot be edited directly. Regenerate a new draft version to revise and republish.'
+        );
+      }
 
       const idx = db.rosterEntries.findIndex(
         (e) => e.id === parsed.entryId && e.rosterId === rosterId
@@ -74,6 +79,9 @@ export async function PATCH(
     if (!result) return jsonError('Roster or entry not found', 404);
     return jsonOk(result);
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('PUBLISHED_LOCKED:')) {
+      return jsonError(err.message.slice('PUBLISHED_LOCKED:'.length), 409);
+    }
     if (err instanceof Error && err.message.startsWith('WEEKLY_OFF_VIOLATION:')) {
       return jsonError(err.message.slice('WEEKLY_OFF_VIOLATION:'.length), 409);
     }

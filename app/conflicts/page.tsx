@@ -46,11 +46,15 @@ export default function ConflictCenterPage() {
   if (loading) return <LoadingState message="Analyzing scheduling conflicts and coverage gaps..." />;
   if (error || !snapshot) return <ErrorState message={error ?? 'Failed to load'} onRetry={refresh} />;
 
-  const sortedRosters = [...snapshot.rosters].sort((a, b) =>
-    b.year !== a.year ? b.year - a.year : b.month - a.month
-  );
+  const sortedRosters = [...snapshot.rosters].sort((a, b) => {
+    if (b.year !== a.year) return b.year - a.year;
+    if (b.month !== a.month) return b.month - a.month;
+    return (b.version ?? 1) - (a.version ?? 1);
+  });
   const activeRoster =
     sortedRosters.find((r) => r.id === selectedRosterId) ?? sortedRosters[0] ?? null;
+  const isLockedPublished =
+    activeRoster?.status === 'PUBLISHED' || activeRoster?.status === 'NEEDS_REVISION';
   const conflicts = activeRoster
     ? snapshot.conflicts.filter((c) => c.rosterId === activeRoster.id)
     : [];
@@ -349,7 +353,9 @@ export default function ConflictCenterPage() {
             const emp = c.employeeId ? empMap.get(c.employeeId) : undefined;
             const brand = c.brandId ? brandMap.get(c.brandId) : undefined;
             const proc = c.processId ? procMap.get(c.processId) : undefined;
-            const canFindBackup = Boolean(c.brandId && c.processId && c.status === 'OPEN');
+            const canFindBackup = Boolean(
+              c.brandId && c.processId && c.status === 'OPEN' && !isLockedPublished
+            );
 
             return (
               <Card

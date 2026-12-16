@@ -52,9 +52,11 @@ export default function DashboardPage() {
   const activeAssignments = snapshot.assignments.filter((a) => a.status === 'ACTIVE');
 
   const latestRoster =
-    [...snapshot.rosters].sort((a, b) =>
-      b.year !== a.year ? b.year - a.year : b.month - a.month
-    )[0] ?? null;
+    [...snapshot.rosters].sort((a, b) => {
+      if (b.year !== a.year) return b.year - a.year;
+      if (b.month !== a.month) return b.month - a.month;
+      return (b.version ?? 1) - (a.version ?? 1);
+    })[0] ?? null;
 
   const rosterEntries = latestRoster
     ? snapshot.rosterEntries.filter((e) => e.rosterId === latestRoster.id)
@@ -138,17 +140,23 @@ export default function DashboardPage() {
   const multiResourceCount = activeBrands.length - singleResourceCount;
 
   const isReadyToPublish = Boolean(
-    latestRoster && openCritical.length === 0 && latestRoster.status !== 'PUBLISHED'
+    latestRoster &&
+      openCritical.length === 0 &&
+      latestRoster.status !== 'PUBLISHED' &&
+      latestRoster.status !== 'NEEDS_REVISION'
   );
   const isPublished = Boolean(latestRoster && latestRoster.status === 'PUBLISHED');
+  const needsRevision = Boolean(latestRoster && latestRoster.status === 'NEEDS_REVISION');
 
   const nextActionText = !latestRoster
     ? 'Generate a monthly roster on the Monthly Roster page.'
-    : openCritical.length > 0
-      ? `Resolve ${openCritical.length} critical conflict(s) in Conflict Center before publishing.`
-      : isReadyToPublish
-        ? `Your ${latestRoster.title} has no critical conflicts and is ready to publish.`
-        : `${latestRoster.title} is published.`;
+    : needsRevision
+      ? `Published ${latestRoster.title} needs revision (${openCritical.length} new critical conflict(s)). Create a new draft in Monthly Roster.`
+      : openCritical.length > 0
+        ? `Resolve ${openCritical.length} critical conflict(s) in Conflict Center before publishing.`
+        : isReadyToPublish
+          ? `Your ${latestRoster.title} has no critical conflicts and is ready to publish.`
+          : `${latestRoster.title} is published.`;
 
   const workflowSteps = [
     { label: '1. Employees', href: '/employees', done: activeEmployees.length > 0, alert: false },
@@ -278,13 +286,13 @@ export default function DashboardPage() {
                 {latestRoster ? `${latestRoster.summary.coveragePercentage}%` : '—'}
               </span>
               {latestRoster ? (
-                <Badge
-                  variant={
-                    isPublished ? 'success' : isReadyToPublish ? 'default' : 'danger'
-                  }
-                >
-                  {latestRoster.status}
-                </Badge>
+                  <Badge
+                    variant={
+                      isPublished ? 'success' : isReadyToPublish ? 'default' : 'danger'
+                    }
+                  >
+                    {latestRoster.status.replace('_', ' ')}
+                  </Badge>
               ) : (
                 <Badge variant="secondary">NOT GENERATED</Badge>
               )}

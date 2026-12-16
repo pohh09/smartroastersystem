@@ -53,9 +53,11 @@ export default function ReportsPage() {
   if (loading) return <LoadingState message="Compiling roster reports..." />;
   if (error || !snapshot) return <ErrorState message={error ?? 'Failed to load'} onRetry={refresh} />;
 
-  const sortedRosters = [...snapshot.rosters].sort((a, b) =>
-    b.year !== a.year ? b.year - a.year : b.month - a.month
-  );
+  const sortedRosters = [...snapshot.rosters].sort((a, b) => {
+    if (b.year !== a.year) return b.year - a.year;
+    if (b.month !== a.month) return b.month - a.month;
+    return (b.version ?? 1) - (a.version ?? 1);
+  });
   const activeRoster =
     sortedRosters.find((r) => r.id === selectedRosterId) ?? sortedRosters[0] ?? null;
   if (!activeRoster) {
