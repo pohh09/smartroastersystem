@@ -72,7 +72,7 @@ RosterFlow centralizes workforce profiles, brand calendars, process staffing rul
   Includes cell-level manual editing and strict pre-publish validation (`CONFLICTED` / `VALIDATED` / `PUBLISHED`).
 - **Conflict Center & Backup Resource Finder:** Severity-sorted diagnostics (`CRITICAL` before `WARNING`), direct roster/leave navigation links, manual resolution/reopening, ranked backup candidate recommendations, and a **Live Change Management Simulator** demonstrating single-resource vs. multi-resource employee unavailability on December 17.
 - **Reports & CSV Exports:** Five downloadable UTF-8 BOM Excel-compatible CSV exports (Full Monthly Roster, Brand Coverage, Process Staffing, Employee Attendance Summary distinguishing `WORKING`, `WEEKLY_OFF`, `PUBLIC_HOLIDAY`, `LEAVE`/`COMP_OFF`, `UNAVAILABLE`, and `UNASSIGNED`, plus Conflict Report).
-- **First-Time Reviewer Dashboard & Settings:** Live 8-step operational workflow tracker, Pod distribution & Brand coverage Recharts visualizations, global constraint policy settings, and server-protected database reset governance.
+- **First-Time Reviewer Dashboard & Settings:** Live 7-step operational workflow tracker, Pod distribution & Brand coverage Recharts visualizations, global constraint policy settings, and server-protected database reset governance.
 
 ---
 
@@ -85,7 +85,7 @@ Verified directly against [package.json](package.json):
 | **Framework** | Next.js (App Router, Turbopack) | `15.5.29` | Full-stack React pages and REST API routes |
 | **UI Library** | React / React DOM | `19.1.0` | Interactive client components and state |
 | **Language** | TypeScript | `^5` | Strict static typing across domain, engine, API, and UI |
-| **Styling & Primitives** | Tailwind CSS, Radix UI (`Dialog`, `Select`, `Slot`, `Tabs`), `lucide-react` | `^4` / `^1.x`–`^2.x` / `^1.91.0` | Responsive enterprise SaaS UI, accessible modals/tabs, icons |
+| **Styling & Primitives** | Tailwind CSS, Radix UI (`Dialog`, `Slot`, `Tabs`), `lucide-react` | `^4` / `^1.x` / `^1.91.0` | Responsive enterprise SaaS UI, accessible modals/tabs, icons |
 | **Charts** | Recharts | `^3.11.3` | Pod workforce distribution donut chart & brand coverage bar chart |
 | **Database & ODM** | MongoDB Atlas + Mongoose | `^9.13.4` | Normalized 12-collection schema with cached serverless pooling |
 | **Validation** | Zod | `^4.6.7` | Request payload and schema validation in API routes |
@@ -101,7 +101,7 @@ RosterFlow keeps scheduling logic (`lib/scheduling/`) completely decoupled from 
 
 ```text
 app/
-  page.tsx                    # Operations Dashboard & 8-step workflow guide
+  page.tsx                    # Operations Dashboard & 7-step workflow guide
   employees/                  # Employee directory, skills, off prefs & availability
   brands/                     # D2C brands & Single vs. Multi-resource tracking
   processes/                  # Process definitions & WorkingRule calendar editor
@@ -242,7 +242,7 @@ erDiagram
 
 | # | Module | Route | What Reviewers Can Do |
 | :--- | :--- | :--- | :--- |
-| 1 | **Dashboard** | `/` | Read the intro & 8-step workflow guide, inspect real-time KPIs (available staff, brands/processes, active assignments, coverage, conflicts, publish readiness), Pod/Brand charts, and jump straight to alerts. |
+| 1 | **Dashboard** | `/` | Read the intro & 7-step workflow guide, inspect real-time KPIs (available staff, brands/processes, active assignments, coverage, conflicts, publish readiness), Pod/Brand charts, and jump straight to alerts. |
 | 2 | **Employees** | `/employees` | Search/filter staff by pod, role, and status; add/edit/deactivate employees; set skills, soft weekly-off days, max daily brands, and unavailability windows; open individual schedules. |
 | 3 | **Brands** | `/brands` | Manage D2C accounts, distinguish Single-Resource vs. Multi-Resource staffing models, view primary/secondary/backup operators, and jump to brand coverage in the roster. |
 | 4 | **Processes** | `/processes` | Create dynamic processes (`CS`, `ACC`, `RETENTION`, `NDR`, `CUSTOM`) and edit per-process operating calendars, minimum daily staffing, weekday overrides, and exclusive shifts. |

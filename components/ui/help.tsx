@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { HelpCircle, Info } from 'lucide-react';
+import { HelpCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -47,38 +47,5 @@ export function InfoTip({
         </span>
       )}
     </span>
-  );
-}
-
-/**
- * Compact operational callout strip used to explain page rules and terminology cleanly.
- */
-export function ContextBanner({
-  title,
-  description,
-  children,
-  className,
-}: {
-  title: string;
-  description?: string;
-  children?: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        'rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600 shadow-xs',
-        className
-      )}
-    >
-      <div className="flex items-start gap-2.5">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
-        <div className="space-y-1.5 flex-1 min-w-0">
-          <div className="font-semibold text-slate-800">{title}</div>
-          {description && <p className="leading-relaxed text-slate-600">{description}</p>}
-          {children}
-        </div>
-      </div>
-    </div>
   );
 }

@@ -18,6 +18,9 @@ export async function PATCH(
       const idx = db.leaveRequests.findIndex((l) => l.id === id);
       if (idx === -1) return null;
       const next = { ...db.leaveRequests[idx], ...parsed, updatedAt: now };
+      if (next.endDate < next.startDate) {
+        throw new Error('INVALID_DATE_RANGE');
+      }
       db.leaveRequests[idx] = next;
       revalidateAllRostersInSnapshot(db, `Leave ${next.status}`);
       return next;
@@ -26,6 +29,9 @@ export async function PATCH(
     if (!updated) return jsonError('Leave request not found', 404);
     return jsonOk({ leaveRequest: updated });
   } catch (err) {
+    if (err instanceof Error && err.message === 'INVALID_DATE_RANGE') {
+      return jsonError('End date cannot be earlier than start date', 400);
+    }
     return handleApiError(err);
   }
 }

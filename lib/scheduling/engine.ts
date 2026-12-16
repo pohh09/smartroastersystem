@@ -92,7 +92,6 @@ export function generateMonthlyRoster(
 
   const workingDaysCount = new Map<string, number>();
   const consecutiveWorkDays = new Map<string, number>();
-  const weeklyOffCountInWeek = new Map<string, number>(); // key: `${empId}:${weekIdx}`
 
   for (const emp of activeEmployees) {
     workingDaysCount.set(emp.id, 0);
@@ -104,7 +103,6 @@ export function generateMonthlyRoster(
   for (let dayIdx = 0; dayIdx < dates.length; dayIdx++) {
     const dateStr = dates[dayIdx];
     const weekday = getWeekdayFromISO(dateStr);
-    const weekIdx = Math.floor(dayIdx / 7);
 
     const dayAllocations = new Map<string, RosterAllocation[]>();
     const forcedNonWorkingStatus = new Map<string, RosterDayStatus>();
@@ -302,12 +300,6 @@ export function generateMonthlyRoster(
           consecutiveWorkDays.set(emp.id, (consecutiveWorkDays.get(emp.id) ?? 0) + 1);
         } else {
           consecutiveWorkDays.set(emp.id, 0);
-          if (manual.status === 'WEEKLY_OFF') {
-            weeklyOffCountInWeek.set(
-              `${emp.id}:${weekIdx}`,
-              (weeklyOffCountInWeek.get(`${emp.id}:${weekIdx}`) ?? 0) + 1
-            );
-          }
         }
         continue;
       }
@@ -339,12 +331,6 @@ export function generateMonthlyRoster(
         finalStatus = resolved.status;
         if (resolved.notes) {
           note = resolved.notes;
-        }
-        if (finalStatus === 'WEEKLY_OFF') {
-          weeklyOffCountInWeek.set(
-            `${emp.id}:${weekIdx}`,
-            (weeklyOffCountInWeek.get(`${emp.id}:${weekIdx}`) ?? 0) + 1
-          );
         }
       }
 

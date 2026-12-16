@@ -17,8 +17,6 @@ export async function POST(req: NextRequest) {
       ? data.rosterEntries.filter((e) => e.rosterId === existing.id)
       : [];
 
-    const preserveManualEdits = Boolean(body.preserveManualEdits);
-
     const generated = generateMonthlyRoster({
       month: parsed.month,
       year: parsed.year,
@@ -33,7 +31,7 @@ export async function POST(req: NextRequest) {
       leaveRequests: data.leaveRequests,
       settings: data.settings,
       existingEntries,
-      preserveManualEdits,
+      preserveManualEdits: parsed.preserveManualEdits,
     });
 
     await saveGeneratedRoster(generated.roster, generated.entries, generated.conflicts);

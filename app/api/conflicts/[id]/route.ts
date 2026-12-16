@@ -45,11 +45,18 @@ export async function PATCH(
         const openWarning = rosterConflicts.filter(
           (c) => c.status === 'OPEN' && c.severity === 'WARNING'
         ).length;
+        const currentRoster = db.rosters[rosterIdx];
+        const nextStatus =
+          openCritical > 0
+            ? 'CONFLICTED'
+            : currentRoster.status === 'PUBLISHED'
+              ? 'PUBLISHED'
+              : 'VALIDATED';
         db.rosters[rosterIdx] = {
-          ...db.rosters[rosterIdx],
-          status: openCritical > 0 ? 'CONFLICTED' : 'VALIDATED',
+          ...currentRoster,
+          status: nextStatus,
           summary: {
-            ...db.rosters[rosterIdx].summary,
+            ...currentRoster.summary,
             criticalConflicts: openCritical,
             warningConflicts: openWarning,
           },

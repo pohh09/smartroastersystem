@@ -127,6 +127,7 @@ export const GenerateRosterInputSchema = z.object({
   month: z.number().int().min(1).max(12),
   year: z.number().int().min(2024).max(2035),
   title: z.string().min(2).max(120).optional(),
+  preserveManualEdits: z.boolean().optional().default(false),
 });
 
 export const UpdateRosterEntryInputSchema = z.object({
