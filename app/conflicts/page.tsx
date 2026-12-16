@@ -121,16 +121,17 @@ export default function ConflictCenterPage() {
         body: JSON.stringify({
           status,
           resolutionNote:
-            status === 'RESOLVED' ? 'Acknowledged and resolved by Operations Manager' : undefined,
+            status === 'RESOLVED' ? 'Warning acknowledged by Operations Manager' : undefined,
         }),
       });
-      if (!res.ok) throw new Error('Failed to update conflict');
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Failed to update conflict');
       setNotice({
         kind: 'success',
         message:
           status === 'RESOLVED'
-            ? `Conflict marked Resolved (${conflict.date}). Revalidate to confirm underlying constraints.`
-            : `Conflict reopened (${conflict.date}).`,
+            ? `Warning acknowledged (${conflict.date}).`
+            : `Warning reopened (${conflict.date}).`,
       });
       await refresh();
     } catch (err) {
@@ -322,7 +323,7 @@ export default function ConflictCenterPage() {
             variant={filterTab === 'RESOLVED' ? 'default' : 'outline'}
             onClick={() => setFilterTab('RESOLVED')}
           >
-            Resolved ({resolvedList.length})
+            Acknowledged ({resolvedList.length})
           </Button>
         </div>
 
@@ -383,7 +384,7 @@ export default function ConflictCenterPage() {
                         </Badge>
                         <Badge variant="outline">{c.date}</Badge>
                         <Badge variant="secondary">{c.type.replace(/_/g, ' ')}</Badge>
-                        {c.status === 'RESOLVED' && <Badge variant="success">RESOLVED</Badge>}
+                        {c.status === 'RESOLVED' && <Badge variant="success">ACKNOWLEDGED</Badge>}
                       </div>
 
                       <h3 className="text-sm font-bold text-slate-900">{c.title}</h3>
@@ -455,26 +456,27 @@ export default function ConflictCenterPage() {
                           Find Backup Resource
                         </Button>
                       )}
-                      {c.status === 'OPEN' ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busy}
-                          onClick={() => handleUpdateConflictStatus(c, 'RESOLVED')}
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                          Mark Resolved
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          disabled={busy}
-                          onClick={() => handleUpdateConflictStatus(c, 'OPEN')}
-                        >
-                          Reopen
-                        </Button>
-                      )}
+                      {c.severity === 'WARNING' &&
+                        (c.status === 'OPEN' ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => handleUpdateConflictStatus(c, 'RESOLVED')}
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                            Acknowledge
+                          </Button>
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() => handleUpdateConflictStatus(c, 'OPEN')}
+                          >
+                            Reopen
+                          </Button>
+                        ))}
                     </div>
                   </div>
                 </CardContent>

@@ -77,20 +77,23 @@ export function revalidateAllRostersInSnapshot(
       previousMonthEntries,
     });
 
-    // Preserve any manually resolved conflicts that still match the same type+date+brand+process+employee key
-    const existingResolved = db.conflicts.filter(
-      (c) => c.rosterId === roster.id && c.status === 'RESOLVED'
+    // Only WARNING acknowledgments persist across revalidation; CRITICAL conflicts stay OPEN until the underlying issue is fixed
+    const existingAcknowledgedWarnings = db.conflicts.filter(
+      (c) => c.rosterId === roster.id && c.severity === 'WARNING' && c.status === 'RESOLVED'
     );
-    const resolvedKeys = new Set(
-      existingResolved.map(
+    const acknowledgedKeys = new Set(
+      existingAcknowledgedWarnings.map(
         (c) => `${c.type}:${c.date}:${c.brandId ?? ''}:${c.processId ?? ''}:${c.employeeId ?? ''}`
       )
     );
 
     const mergedConflicts = validation.conflicts.map((c) => {
+      if (c.severity === 'CRITICAL') {
+        return { ...c, status: 'OPEN' as const };
+      }
       const key = `${c.type}:${c.date}:${c.brandId ?? ''}:${c.processId ?? ''}:${c.employeeId ?? ''}`;
-      if (resolvedKeys.has(key)) {
-        const prev = existingResolved.find(
+      if (acknowledgedKeys.has(key)) {
+        const prev = existingAcknowledgedWarnings.find(
           (r) =>
             `${r.type}:${r.date}:${r.brandId ?? ''}:${r.processId ?? ''}:${r.employeeId ?? ''}` ===
             key
@@ -111,14 +114,12 @@ export function revalidateAllRostersInSnapshot(
       ...mergedConflicts,
     ];
 
-    const openCritical = mergedConflicts.filter(
-      (c) => c.status === 'OPEN' && c.severity === 'CRITICAL'
-    ).length;
+    const detectedCritical = mergedConflicts.filter((c) => c.severity === 'CRITICAL').length;
     const openWarning = mergedConflicts.filter(
       (c) => c.status === 'OPEN' && c.severity === 'WARNING'
     ).length;
 
-    const nextStatus = openCritical > 0 ? 'CONFLICTED' : 'VALIDATED';
+    const nextStatus = detectedCritical > 0 ? 'CONFLICTED' : 'VALIDATED';
     const backfillNote = addedCount > 0 ? ` Backfilled ${addedCount} unassigned/constraint entries.` : '';
 
     return {
@@ -126,7 +127,7 @@ export function revalidateAllRostersInSnapshot(
       status: nextStatus,
       summary: {
         ...validation.summary,
-        criticalConflicts: openCritical,
+        criticalConflicts: detectedCritical,
         warningConflicts: openWarning,
       },
       auditLog: [
@@ -135,7 +136,7 @@ export function revalidateAllRostersInSnapshot(
           timestamp: now,
           action: 'REVALIDATED',
           actor,
-          details: `Revalidated constraints: ${openCritical} critical, ${openWarning} warnings, ${validation.summary.coveragePercentage}% coverage.${backfillNote}`,
+          details: `Revalidated constraints: ${detectedCritical} critical, ${openWarning} warnings, ${validation.summary.coveragePercentage}% coverage.${backfillNote}`,
         },
       ],
       updatedAt: now,

@@ -17,15 +17,15 @@ export async function POST(
 
       revalidateAllRostersInSnapshot(db, 'Pre-Publish Validation');
       const updatedRoster = db.rosters[idx];
-      const openCritical = db.conflicts.filter(
-        (c) => c.rosterId === id && c.status === 'OPEN' && c.severity === 'CRITICAL'
+      const detectedCritical = db.conflicts.filter(
+        (c) => c.rosterId === id && c.severity === 'CRITICAL'
       );
 
-      if (openCritical.length > 0) {
+      if (detectedCritical.length > 0) {
         return {
           status: 'BLOCKED' as const,
           roster: updatedRoster,
-          openCriticalCount: openCritical.length,
+          openCriticalCount: detectedCritical.length,
         };
       }
 
