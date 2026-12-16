@@ -36,6 +36,7 @@ import { POST as assignBackup } from '@/app/api/rosters/[id]/backup/route';
 import { PATCH as patchEntry } from '@/app/api/rosters/[id]/entries/route';
 import { POST as publishRoster } from '@/app/api/rosters/[id]/publish/route';
 import { POST as generateRoster } from '@/app/api/rosters/generate/route';
+import { POST as runScenarioApi } from '@/app/api/scenarios/change-management/route';
 
 describe('P0-2: Critical conflicts are non-dismissible and block publishing', () => {
   beforeEach(() => {
@@ -291,5 +292,74 @@ describe('P0-4: Protect published rosters and track Needs Revision state', () =>
           c.employeeId === targetEntry.employeeId
       )
     ).toBe(true);
+  });
+});
+
+describe('P0-5: Real scenario repair and full undo restore', () => {
+  beforeEach(() => {
+    memDb = buildInitialSeedData();
+  });
+
+  it('uses real eligibility rules without forcing unavailable/on-leave backups and restores cleanly on reset', async () => {
+    const roster = memDb.rosters[0];
+    // On 2026-12-18 (Friday), emp-014 is actively WORKING for Veloce Athletics
+    const initialDec18Emp14 = memDb.rosterEntries.find(
+      (e) => e.rosterId === roster.id && e.employeeId === 'emp-014' && e.date === '2026-12-18'
+    )!;
+    expect(initialDec18Emp14.status).toBe('WORKING');
+    const dec16Entries = memDb.rosterEntries.filter((e) => e.date === '2026-12-16');
+
+    // Run multi-resource scenario on 2026-12-18 -> remaining team covers via real repair
+    const multiReq = new NextRequest('http://localhost/api/scenarios/change-management', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenario: 'MULTI_RESOURCE_UNAVAILABLE', date: '2026-12-18' }),
+    });
+    const multiRes = await runScenarioApi(multiReq);
+    expect(multiRes.status).toBe(200);
+    const multiJson = await multiRes.json();
+    expect(multiJson.conflictsTriggered).toBe(0);
+    expect(Array.isArray(multiJson.repairSummary?.changes)).toBe(true);
+    expect(multiJson.repairSummary.changes.length).toBeGreaterThan(0);
+    // Dec 16 entries untouched
+    expect(memDb.rosterEntries.filter((e) => e.date === '2026-12-16')).toEqual(dec16Entries);
+
+    // Restore must completely undo both availability and 2026-12-18 roster entries
+    const restoreReq = new NextRequest('http://localhost/api/scenarios/change-management', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenario: 'RESTORE_SCENARIO_EMPLOYEES', date: '2026-12-18' }),
+    });
+    const restoreRes = await runScenarioApi(restoreReq);
+    expect(restoreRes.status).toBe(200);
+    expect(memDb.employees.find((e) => e.id === 'emp-014')?.availability.isAvailable).toBe(true);
+    const emp14Dec18AfterRestore = memDb.rosterEntries.find(
+      (e) => e.rosterId === roster.id && e.employeeId === 'emp-014' && e.date === '2026-12-18'
+    );
+    expect(emp14Dec18AfterRestore?.status).toBe('WORKING');
+
+    // Now put emp-015 on APPROVED leave on Dec 18 too -> real repair must NEVER force emp-015 WORKING
+    memDb.leaveRequests.push({
+      id: 'leave-emp15-block',
+      employeeId: 'emp-015',
+      leaveType: 'SICK',
+      startDate: '2026-12-18',
+      endDate: '2026-12-18',
+      status: 'APPROVED',
+      reason: 'Sick on Dec 18',
+      createdAt: '2026-12-15T00:00:00.000Z',
+      updatedAt: '2026-12-15T00:00:00.000Z',
+    });
+    const blockedReq = new NextRequest('http://localhost/api/scenarios/change-management', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scenario: 'MULTI_RESOURCE_UNAVAILABLE', date: '2026-12-18' }),
+    });
+    const blockedRes = await runScenarioApi(blockedReq);
+    expect(blockedRes.status).toBe(200);
+    const emp15Dec18 = memDb.rosterEntries.find(
+      (e) => e.rosterId === roster.id && e.employeeId === 'emp-015' && e.date === '2026-12-18'
+    );
+    expect(emp15Dec18?.status).toBe('LEAVE');
   });
 });

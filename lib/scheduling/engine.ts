@@ -11,6 +11,7 @@ import type {
   RosterAllocation,
   RosterDayStatus,
   RosterEntry,
+  Weekday,
   WorkingRule,
 } from '@/lib/domain/types';
 import {
@@ -29,6 +30,87 @@ import {
   isEmployeeUnavailable,
   validateRoster,
 } from './validator';
+
+export function isAssignmentEligibleForDay(params: {
+  employee: Employee;
+  brandId: string;
+  processId: string;
+  shiftType: Assignment['shiftType'];
+  currentDayAllocations: RosterAllocation[];
+  rulesByProcessId: Map<string, WorkingRule>;
+}): boolean {
+  const { employee, brandId, processId, shiftType, currentDayAllocations, rulesByProcessId } = params;
+
+  if (currentDayAllocations.some((a) => a.brandId === brandId && a.processId === processId)) {
+    return false;
+  }
+
+  const existingShifts = new Set(currentDayAllocations.map((a) => a.shiftType));
+  if (
+    (shiftType === 'MORNING' && existingShifts.has('EVENING')) ||
+    (shiftType === 'EVENING' && existingShifts.has('MORNING'))
+  ) {
+    return false;
+  }
+
+  const currentBrands = new Set(currentDayAllocations.map((a) => a.brandId));
+  if (!currentBrands.has(brandId) && currentBrands.size >= employee.maxDailyBrands) {
+    return false;
+  }
+
+  const rule = rulesByProcessId.get(processId);
+  if (rule?.exclusiveShift && currentBrands.size > 0 && !currentBrands.has(brandId)) {
+    const hasOtherExclusive = currentDayAllocations.some(
+      (a) => rulesByProcessId.get(a.processId)?.exclusiveShift
+    );
+    if (hasOtherExclusive) return false;
+  }
+
+  return true;
+}
+
+export function scoreAssignmentCandidate(params: {
+  employee: Employee;
+  assignment: Assignment;
+  brandId: string;
+  weekday: Weekday;
+  currentDayAllocations: RosterAllocation[];
+  consecutiveDays: number;
+  mandatoryConsecutiveLimit: number;
+  monthlyWorkingDays: number;
+}): number {
+  const {
+    employee,
+    assignment,
+    brandId,
+    weekday,
+    currentDayAllocations,
+    consecutiveDays,
+    mandatoryConsecutiveLimit,
+    monthlyWorkingDays,
+  } = params;
+
+  let score = 0;
+  if (assignment.allocationType === 'PRIMARY') score += 1000;
+  else if (assignment.allocationType === 'SECONDARY') score += 500;
+  else score += 100;
+
+  if (currentDayAllocations.some((a) => a.brandId === brandId)) {
+    score += 450;
+  }
+
+  if (employee.weeklyOffPreferences.includes(weekday)) {
+    score -= 1500;
+  }
+
+  if (consecutiveDays >= mandatoryConsecutiveLimit - 1) {
+    score -= 250;
+  }
+
+  score -= monthlyWorkingDays * 12;
+  score -= consecutiveDays * 8;
+  return score;
+}
 
 export interface ScheduleGenerationInput {
   month: number;
@@ -239,66 +321,27 @@ export function generateMonthlyRoster(
             return false;
           }
 
-          const currentAllocs = dayAllocations.get(emp.id) ?? [];
-          if (
-            currentAllocs.some((a) => a.brandId === brand.id && a.processId === proc.id)
-          ) {
-            return false;
-          }
-
-          const shift = asgn.shiftType || rule.shiftType;
-          const existingShifts = new Set(currentAllocs.map((a) => a.shiftType));
-          if (
-            (shift === 'MORNING' && existingShifts.has('EVENING')) ||
-            (shift === 'EVENING' && existingShifts.has('MORNING'))
-          ) {
-            return false;
-          }
-
-          const currentBrands = new Set(currentAllocs.map((a) => a.brandId));
-          if (!currentBrands.has(brand.id) && currentBrands.size >= emp.maxDailyBrands) {
-            return false;
-          }
-
-          if (rule.exclusiveShift && currentBrands.size > 0 && !currentBrands.has(brand.id)) {
-            const hasOtherExclusive = currentAllocs.some(
-              (a) => rulesByProcessId.get(a.processId)?.exclusiveShift
-            );
-            if (hasOtherExclusive) return false;
-          }
-
-          return true;
+          return isAssignmentEligibleForDay({
+            employee: emp,
+            brandId: brand.id,
+            processId: proc.id,
+            shiftType: asgn.shiftType || rule.shiftType,
+            currentDayAllocations: dayAllocations.get(emp.id) ?? [],
+            rulesByProcessId,
+          });
         })
         .map((asgn) => {
           const emp = empMap.get(asgn.employeeId)!;
-          const currentAllocs = dayAllocations.get(emp.id) ?? [];
-          let score = 0;
-
-          if (asgn.allocationType === 'PRIMARY') score += 1000;
-          else if (asgn.allocationType === 'SECONDARY') score += 500;
-          else score += 100;
-
-          // Already working on a different process of the SAME brand today -> high cohesion
-          if (currentAllocs.some((a) => a.brandId === brand.id)) {
-            score += 450;
-          }
-
-          // Respect weekly off preference strongly so backup relief covers preferred rest days
-          const isPreferredOff = emp.weeklyOffPreferences.includes(weekday);
-          if (isPreferredOff) {
-            score -= 1500;
-          }
-
-          // Gently discourage long streaks before hitting the mandatory 6-day ceiling
-          const streak = consecutiveWorkDays.get(emp.id) ?? 0;
-          if (streak >= mandatoryConsecutiveLimit - 1) {
-            score -= 250;
-          }
-
-          // Balance total working days across team
-          const worked = workingDaysCount.get(emp.id) ?? 0;
-          score -= worked * 12;
-          score -= streak * 8;
+          const score = scoreAssignmentCandidate({
+            employee: emp,
+            assignment: asgn,
+            brandId: brand.id,
+            weekday,
+            currentDayAllocations: dayAllocations.get(emp.id) ?? [],
+            consecutiveDays: consecutiveWorkDays.get(emp.id) ?? 0,
+            mandatoryConsecutiveLimit,
+            monthlyWorkingDays: workingDaysCount.get(emp.id) ?? 0,
+          });
 
           return { asgn, emp, score };
         })

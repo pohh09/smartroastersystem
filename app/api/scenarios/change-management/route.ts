@@ -1,7 +1,12 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { mutateSnapshot } from '@/lib/db/repository';
-import { revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
+import {
+  getPreviousMonthEntriesForRoster,
+  revalidateAllRostersInSnapshot,
+} from '@/lib/db/revalidate';
+import { parseDateISO } from '@/lib/utils';
+import { repairAffectedDates } from '@/lib/scheduling/repair';
 import { handleApiError, jsonOk } from '@/lib/api/http';
 
 const ScenarioSchema = z.object({
@@ -18,10 +23,51 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const { scenario, date } = ScenarioSchema.parse(body);
     const now = new Date().toISOString();
+    const { month: targetMonth, year: targetYear } = parseDateISO(date);
 
     const result = await mutateSnapshot((db) => {
+      const targetRoster = db.rosters.find(
+        (r) =>
+          r.month === targetMonth &&
+          r.year === targetYear &&
+          r.status !== 'PUBLISHED' &&
+          r.status !== 'NEEDS_REVISION'
+      );
+
+      const applyRepairForDate = (resetNonManualOnDates: boolean) => {
+        if (!targetRoster) {
+          return { changes: [], unfilled: [], skippedLockedPublished: true };
+        }
+        const prevMonthEntries = getPreviousMonthEntriesForRoster(
+          db.rosters,
+          db.rosterEntries,
+          targetRoster.month,
+          targetRoster.year
+        );
+        const rosterEntries = db.rosterEntries.filter((e) => e.rosterId === targetRoster.id);
+        const repaired = repairAffectedDates({
+          roster: targetRoster,
+          entries: rosterEntries,
+          dates: [date],
+          employees: db.employees,
+          brands: db.brands,
+          processes: db.processes,
+          workingRules: db.workingRules,
+          assignments: db.assignments,
+          publicHolidays: db.publicHolidays,
+          leaveRequests: db.leaveRequests,
+          settings: db.settings,
+          previousMonthEntries: prevMonthEntries,
+          resetNonManualOnDates,
+        });
+        db.rosterEntries = [
+          ...db.rosterEntries.filter((e) => e.rosterId !== targetRoster.id),
+          ...repaired.updatedEntries,
+        ];
+        return repaired;
+      };
+
       if (scenario === 'SINGLE_RESOURCE_UNAVAILABLE') {
-        // Brand A: Aurelia Skincare (brd-001) sole dedicated employee emp-002 (Aarav Nair)
         const empIdx = db.employees.findIndex((e) => e.id === 'emp-002');
         if (empIdx !== -1) {
           db.employees[empIdx] = {
@@ -36,21 +82,26 @@ export async function POST(req: NextRequest) {
             updatedAt: now,
           };
         }
+        const repairSummary = applyRepairForDate(false);
         revalidateAllRostersInSnapshot(
           db,
           `Change Scenario: Aarav Nair (Aurelia Skincare) unavailable on ${date}`
         );
         const conflicts = db.conflicts.filter(
-          (c) => c.date === date && c.brandId === 'brd-001' && c.status === 'OPEN'
+          (c) =>
+            c.date === date &&
+            c.brandId === 'brd-001' &&
+            c.severity === 'CRITICAL' &&
+            c.status === 'OPEN'
         );
         return {
-          message: `Aarav Nair (sole dedicated employee for Aurelia Skincare) marked unavailable on ${date}. Detected ${conflicts.length} critical coverage gap(s) across CS, ACC, and NDR.`,
+          message: `Aarav Nair (Aurelia Skincare) marked unavailable on ${date}. Engine repair made ${repairSummary.changes.length} change(s); ${conflicts.length} critical gap(s) remain where no eligible relief exists.`,
           conflictsTriggered: conflicts.length,
+          repairSummary,
         };
       }
 
       if (scenario === 'MULTI_RESOURCE_UNAVAILABLE') {
-        // Multi-resource brand: Veloce Athletics (brd-013) -> emp-014 becomes unavailable, emp-013 & emp-015 maintain coverage
         const empIdx = db.employees.findIndex((e) => e.id === 'emp-014');
         if (empIdx !== -1) {
           db.employees[empIdx] = {
@@ -65,41 +116,7 @@ export async function POST(req: NextRequest) {
             updatedAt: now,
           };
         }
-        const roster = db.rosters[0];
-        if (roster) {
-          const e14Idx = db.rosterEntries.findIndex(
-            (e) => e.rosterId === roster.id && e.employeeId === 'emp-014' && e.date === date
-          );
-          if (e14Idx !== -1) {
-            db.rosterEntries[e14Idx] = {
-              ...db.rosterEntries[e14Idx],
-              status: 'UNAVAILABLE',
-              allocations: [],
-              notes: 'Unplanned unavailability — Multi-Resource Scenario',
-              updatedAt: now,
-            };
-          }
-          const e15Idx = db.rosterEntries.findIndex(
-            (e) => e.rosterId === roster.id && e.employeeId === 'emp-015' && e.date === date
-          );
-          if (e15Idx !== -1) {
-            const cur = db.rosterEntries[e15Idx];
-            const allocs = cur.status === 'WORKING' ? [...cur.allocations] : [];
-            if (!allocs.some((a) => a.brandId === 'brd-013' && a.processId === 'proc-013-ndr')) {
-              allocs.push({
-                brandId: 'brd-013',
-                processId: 'proc-013-ndr',
-                shiftType: 'GENERAL',
-              });
-            }
-            db.rosterEntries[e15Idx] = {
-              ...cur,
-              status: 'WORKING',
-              allocations: allocs,
-              updatedAt: now,
-            };
-          }
-        }
+        const repairSummary = applyRepairForDate(false);
         revalidateAllRostersInSnapshot(
           db,
           `Change Scenario: Devansh Mehta (Veloce Athletics) unavailable on ${date}`
@@ -112,8 +129,12 @@ export async function POST(req: NextRequest) {
             c.status === 'OPEN'
         );
         return {
-          message: `Devansh Mehta marked unavailable on ${date}. Remaining Veloce Athletics team members (Pooja Deshpande & Riya Chatterjee) maintained coverage — ${brdConflicts.length} critical brand gaps.`,
+          message:
+            brdConflicts.length === 0
+              ? `Devansh Mehta marked unavailable on ${date}. Repair updated ${repairSummary.changes.length} entries using engine eligibility rules — 0 critical gaps on Veloce Athletics.`
+              : `Devansh Mehta marked unavailable on ${date}. Repair made ${repairSummary.changes.length} change(s), but ${brdConflicts.length} critical gap(s) remain on Veloce Athletics.`,
           conflictsTriggered: brdConflicts.length,
+          repairSummary,
         };
       }
 
@@ -133,10 +154,12 @@ export async function POST(req: NextRequest) {
           };
         }
       }
+      const repairSummary = applyRepairForDate(true);
       revalidateAllRostersInSnapshot(db, 'Scenario Employees Restored');
       return {
-        message: 'Restored availability for Aarav Nair and Devansh Mehta and revalidated rosters.',
+        message: `Restored availability and ${date} roster entries for Aarav Nair and Devansh Mehta.`,
         conflictsTriggered: 0,
+        repairSummary,
       };
     });
 
