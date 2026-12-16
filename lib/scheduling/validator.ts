@@ -335,6 +335,27 @@ export function validateRoster(input: ValidationInput): ValidationResult {
               'Assign a cross-trained backup specialist for weekly-off relief or grant a comp-off.',
           });
         }
+
+        const shiftMismatch = entry.allocations.find(
+          (a) => a.shiftType !== emp.availability.preferredShift
+        );
+        if (shiftMismatch) {
+          const targetBrand = brandMap.get(shiftMismatch.brandId);
+          addConflict({
+            date: dateStr,
+            type: 'PREFERENCE_VIOLATION',
+            severity: 'WARNING',
+            employeeId: emp.id,
+            brandId: targetBrand?.id,
+            processId: shiftMismatch.processId,
+            title: `Preferred shift overridden for ${emp.fullName}`,
+            description: `${emp.fullName} (preferred: ${emp.availability.preferredShift}) was scheduled for a ${shiftMismatch.shiftType} shift on ${dateStr}.`,
+            reason:
+              'Mandatory process shift coverage took priority over employee preferred shift.',
+            suggestedResolution:
+              'Reassign to an employee whose preferredShift matches or acknowledge this advisory warning.',
+          });
+        }
       }
     }
 

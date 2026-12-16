@@ -172,6 +172,14 @@ export function findBackupCandidates(input: FindBackupInput): BackupCandidate[] 
       reasons.push(`Handling ${currentBrandCountOnDate} brand(s) (within max ${emp.maxDailyBrands})`);
     }
 
+    if (emp.availability.preferredShift === targetShift) {
+      score += 20;
+      reasons.push(`Matches preferred ${targetShift} shift`);
+    } else {
+      score -= 10;
+      reasons.push(`Preferred shift is ${emp.availability.preferredShift} (process uses ${targetShift})`);
+    }
+
     score -= monthlyWorkingDays;
 
     candidates.push({

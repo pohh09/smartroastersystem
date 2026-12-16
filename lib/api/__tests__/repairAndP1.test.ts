@@ -1,8 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import type { RosterDatabaseSnapshot } from '@/lib/domain/types';
+import type {
+  AppSettings,
+  Assignment,
+  Brand,
+  Employee,
+  Process,
+  RosterDatabaseSnapshot,
+  WorkingRule,
+} from '@/lib/domain/types';
 import { buildInitialSeedData } from '@/lib/db/seedData';
 import { revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
+import { generateMonthlyRoster } from '@/lib/scheduling/engine';
 
 let memDb: RosterDatabaseSnapshot;
 
@@ -86,5 +95,149 @@ describe('P1-6: Repair affected days preview and apply', () => {
     expect(
       memDb.rosterEntries.filter((e) => e.rosterId === roster.id && e.date === '2026-12-12')
     ).toEqual(unaffectedDec12);
+  });
+});
+
+describe('P1-7: preferredShift soft scoring and violation warning', () => {
+  const TS = '2026-12-01T00:00:00.000Z';
+  const settings: AppSettings = {
+    companyName: 'Test',
+    defaultHolidayRegion: 'IN',
+    maxConsecutiveWorkingDays: 6,
+    preferSoftWeeklyOffsOverCoverageGap: true,
+    autoFlagSingleResourceRisk: true,
+  };
+  const brand: Brand = {
+    id: 'b-shift',
+    brandCode: 'B-SH',
+    name: 'Shift Brand',
+    description: 'Shift test',
+    podId: 'pod-1',
+    status: 'ACTIVE',
+    resourceType: 'MULTI_RESOURCE',
+    defaultOperatingPattern: 'SUNDAYS_AND_HOLIDAYS_OFF',
+    createdAt: TS,
+    updatedAt: TS,
+  };
+  const proc: Process = {
+    id: 'p-shift',
+    processCode: 'B-SH-CS',
+    brandId: 'b-shift',
+    name: 'Evening Support',
+    shortCode: 'CS',
+    category: 'CS',
+    description: 'CS',
+    status: 'ACTIVE',
+    createdAt: TS,
+    updatedAt: TS,
+  };
+  const rule: WorkingRule = {
+    id: 'r-shift',
+    brandId: 'b-shift',
+    processId: 'p-shift',
+    operatingPattern: 'SUNDAYS_AND_HOLIDAYS_OFF',
+    minDailyStaffing: 1,
+    daySpecificStaffing: {},
+    shiftType: 'EVENING',
+    exclusiveShift: false,
+    createdAt: TS,
+    updatedAt: TS,
+  };
+
+  it('prefers matching preferredShift candidate and emits WARNING when overridden for coverage', () => {
+    const eMorning: Employee = {
+      id: 'e-morn',
+      employeeCode: 'EMP-001',
+      fullName: 'Morning Person',
+      email: 'm@test.io',
+      podId: 'pod-1',
+      role: 'AGENT',
+      skills: ['CS'],
+      employmentStatus: 'ACTIVE',
+      joiningDate: '2025-01-01',
+      weeklyOffPreferences: [0],
+      availability: { isAvailable: true, preferredShift: 'MORNING' },
+      maxDailyBrands: 2,
+      compOffBalance: 0,
+      createdAt: TS,
+      updatedAt: TS,
+    };
+    const eEvening: Employee = {
+      ...eMorning,
+      id: 'e-eve',
+      employeeCode: 'EMP-002',
+      fullName: 'Evening Person',
+      email: 'e@test.io',
+      availability: { isAvailable: true, preferredShift: 'EVENING' },
+    };
+    const asgns: Assignment[] = [
+      {
+        id: 'a-1',
+        employeeId: 'e-morn',
+        brandId: 'b-shift',
+        processId: 'p-shift',
+        allocationType: 'PRIMARY',
+        shiftType: 'EVENING',
+        status: 'ACTIVE',
+        effectiveFrom: '2025-01-01',
+        createdAt: TS,
+        updatedAt: TS,
+      },
+      {
+        id: 'a-2',
+        employeeId: 'e-eve',
+        brandId: 'b-shift',
+        processId: 'p-shift',
+        allocationType: 'PRIMARY',
+        shiftType: 'EVENING',
+        status: 'ACTIVE',
+        effectiveFrom: '2025-01-01',
+        createdAt: TS,
+        updatedAt: TS,
+      },
+    ];
+
+    const withChoice = generateMonthlyRoster({
+      month: 12,
+      year: 2026,
+      employees: [eMorning, eEvening],
+      brands: [brand],
+      processes: [proc],
+      workingRules: [rule],
+      assignments: asgns,
+      publicHolidays: [],
+      leaveRequests: [],
+      settings,
+    });
+
+    // eEvening must win preference for EVENING shifts without shift warnings on Dec 10
+    const dec10Evening = withChoice.entries.find(
+      (e) => e.employeeId === 'e-eve' && e.date === '2026-12-10'
+    );
+    expect(dec10Evening?.status).toBe('WORKING');
+    expect(
+      withChoice.conflicts.some(
+        (c) => c.date === '2026-12-10' && c.type === 'PREFERENCE_VIOLATION'
+      )
+    ).toBe(false);
+
+    // When ONLY eMorning is available, coverage is maintained and PREFERENCE_VIOLATION WARNING is emitted
+    const forcedMismatch = generateMonthlyRoster({
+      month: 12,
+      year: 2026,
+      employees: [eMorning],
+      brands: [brand],
+      processes: [proc],
+      workingRules: [rule],
+      assignments: [asgns[0]],
+      publicHolidays: [],
+      leaveRequests: [],
+      settings,
+    });
+    const shiftWarn = forcedMismatch.conflicts.find(
+      (c) => c.date === '2026-12-10' && c.type === 'PREFERENCE_VIOLATION'
+    );
+    expect(shiftWarn?.severity).toBe('WARNING');
+    expect(forcedMismatch.roster.summary.criticalConflicts).toBe(0);
   });
 });

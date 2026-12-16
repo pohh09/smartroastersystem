@@ -344,6 +344,7 @@ export function repairAffectedDates(
               employee: emp,
               assignment: asgn,
               brandId: brand.id,
+              shiftType: asgn.shiftType || rule.shiftType,
               weekday,
               currentDayAllocations: currentAllocs,
               consecutiveDays: getPriorStreak(emp.id),

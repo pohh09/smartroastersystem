@@ -73,6 +73,7 @@ export function scoreAssignmentCandidate(params: {
   employee: Employee;
   assignment: Assignment;
   brandId: string;
+  shiftType: Assignment['shiftType'];
   weekday: Weekday;
   currentDayAllocations: RosterAllocation[];
   consecutiveDays: number;
@@ -83,6 +84,7 @@ export function scoreAssignmentCandidate(params: {
     employee,
     assignment,
     brandId,
+    shiftType,
     weekday,
     currentDayAllocations,
     consecutiveDays,
@@ -97,6 +99,13 @@ export function scoreAssignmentCandidate(params: {
 
   if (currentDayAllocations.some((a) => a.brandId === brandId)) {
     score += 450;
+  }
+
+  // Soft preferredShift scoring: favor matching shift, penalize mismatch when relief exists
+  if (employee.availability.preferredShift === shiftType) {
+    score += 220;
+  } else {
+    score -= 220;
   }
 
   if (employee.weeklyOffPreferences.includes(weekday)) {
@@ -336,6 +345,7 @@ export function generateMonthlyRoster(
             employee: emp,
             assignment: asgn,
             brandId: brand.id,
+            shiftType: asgn.shiftType || rule.shiftType,
             weekday,
             currentDayAllocations: dayAllocations.get(emp.id) ?? [],
             consecutiveDays: consecutiveWorkDays.get(emp.id) ?? 0,
