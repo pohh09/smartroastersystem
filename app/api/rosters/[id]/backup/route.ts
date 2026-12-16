@@ -157,20 +157,6 @@ export async function POST(
         });
       }
 
-      if (parsed.conflictId) {
-        db.conflicts = db.conflicts.map((c) =>
-          c.id === parsed.conflictId
-            ? {
-                ...c,
-                status: 'RESOLVED' as const,
-                resolvedAt: now,
-                resolvedBy: 'Operations Manager',
-                resolutionNote: `Backup assigned: ${parsed.employeeId}`,
-              }
-            : c
-        );
-      }
-
       revalidateAllRostersInSnapshot(db, 'Backup Resource Assigned');
       return {
         roster: db.rosters.find((r) => r.id === rosterId)!,
