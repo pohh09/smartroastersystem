@@ -34,8 +34,26 @@ export async function POST(req: NextRequest) {
           r.status !== 'NEEDS_REVISION'
       );
 
-      const applyRepairForDate = (resetNonManualOnDates: boolean) => {
+      const restorePoint = db.settings.scenarioRestorePoint ?? {
+        employeeAvailability: {},
+        originalEntries: [],
+        addedEntryIds: [],
+      };
+
+      const recordAvailabilityBaseline = (empId: string) => {
+        const idx = db.employees.findIndex((e) => e.id === empId);
+        if (idx === -1) return -1;
+        if (!restorePoint.employeeAvailability[empId]) {
+          restorePoint.employeeAvailability[empId] = structuredClone(
+            db.employees[idx].availability
+          );
+        }
+        return idx;
+      };
+
+      const applyRepairForDate = () => {
         if (!targetRoster) {
+          db.settings = { ...db.settings, scenarioRestorePoint: restorePoint };
           return { changes: [], unfilled: [], skippedLockedPublished: true };
         }
         const prevMonthEntries = getPreviousMonthEntriesForRoster(
@@ -45,6 +63,8 @@ export async function POST(req: NextRequest) {
           targetRoster.year
         );
         const rosterEntries = db.rosterEntries.filter((e) => e.rosterId === targetRoster.id);
+        const beforeById = new Map(rosterEntries.map((e) => [e.id, structuredClone(e)]));
+
         const repaired = repairAffectedDates({
           roster: targetRoster,
           entries: rosterEntries,
@@ -58,8 +78,25 @@ export async function POST(req: NextRequest) {
           leaveRequests: db.leaveRequests,
           settings: db.settings,
           previousMonthEntries: prevMonthEntries,
-          resetNonManualOnDates,
+          resetNonManualOnDates: false,
         });
+
+        for (const afterEntry of repaired.updatedEntries) {
+          const beforeEntry = beforeById.get(afterEntry.id);
+          if (!beforeEntry) {
+            if (!restorePoint.addedEntryIds.includes(afterEntry.id)) {
+              restorePoint.addedEntryIds.push(afterEntry.id);
+            }
+          } else if (
+            JSON.stringify(beforeEntry) !== JSON.stringify(afterEntry) &&
+            !restorePoint.addedEntryIds.includes(beforeEntry.id) &&
+            !restorePoint.originalEntries.some((oe) => oe.id === beforeEntry.id)
+          ) {
+            restorePoint.originalEntries.push(beforeEntry);
+          }
+        }
+
+        db.settings = { ...db.settings, scenarioRestorePoint: restorePoint };
         db.rosterEntries = [
           ...db.rosterEntries.filter((e) => e.rosterId !== targetRoster.id),
           ...repaired.updatedEntries,
@@ -68,7 +105,7 @@ export async function POST(req: NextRequest) {
       };
 
       if (scenario === 'SINGLE_RESOURCE_UNAVAILABLE') {
-        const empIdx = db.employees.findIndex((e) => e.id === 'emp-002');
+        const empIdx = recordAvailabilityBaseline('emp-002');
         if (empIdx !== -1) {
           db.employees[empIdx] = {
             ...db.employees[empIdx],
@@ -82,7 +119,7 @@ export async function POST(req: NextRequest) {
             updatedAt: now,
           };
         }
-        const repairSummary = applyRepairForDate(false);
+        const repairSummary = applyRepairForDate();
         revalidateAllRostersInSnapshot(
           db,
           `Change Scenario: Aarav Nair (Aurelia Skincare) unavailable on ${date}`
@@ -102,7 +139,7 @@ export async function POST(req: NextRequest) {
       }
 
       if (scenario === 'MULTI_RESOURCE_UNAVAILABLE') {
-        const empIdx = db.employees.findIndex((e) => e.id === 'emp-014');
+        const empIdx = recordAvailabilityBaseline('emp-014');
         if (empIdx !== -1) {
           db.employees[empIdx] = {
             ...db.employees[empIdx],
@@ -116,7 +153,7 @@ export async function POST(req: NextRequest) {
             updatedAt: now,
           };
         }
-        const repairSummary = applyRepairForDate(false);
+        const repairSummary = applyRepairForDate();
         revalidateAllRostersInSnapshot(
           db,
           `Change Scenario: Devansh Mehta (Veloce Athletics) unavailable on ${date}`
@@ -138,28 +175,56 @@ export async function POST(req: NextRequest) {
         };
       }
 
-      for (const empId of ['emp-002', 'emp-014']) {
-        const idx = db.employees.findIndex((e) => e.id === empId);
-        if (idx !== -1) {
-          db.employees[idx] = {
-            ...db.employees[idx],
-            availability: {
-              ...db.employees[idx].availability,
-              isAvailable: true,
-              unavailableFrom: '',
-              unavailableTo: '',
-              reason: '',
-            },
-            updatedAt: now,
-          };
+      const saved = db.settings.scenarioRestorePoint;
+      let restoredEmployeesCount = 0;
+      let restoredEntriesCount = 0;
+
+      if (saved) {
+        for (const [empId, originalAvail] of Object.entries(saved.employeeAvailability)) {
+          const idx = db.employees.findIndex((e) => e.id === empId);
+          if (idx !== -1) {
+            db.employees[idx] = {
+              ...db.employees[idx],
+              availability: structuredClone(originalAvail),
+              updatedAt: now,
+            };
+            restoredEmployeesCount++;
+          }
         }
+
+        const addedSet = new Set(saved.addedEntryIds);
+        const origById = new Map(saved.originalEntries.map((e) => [e.id, structuredClone(e)]));
+        const seenOrigIds = new Set<string>();
+
+        db.rosterEntries = db.rosterEntries
+          .filter((entry) => !addedSet.has(entry.id))
+          .map((entry) => {
+            const orig = origById.get(entry.id);
+            if (!orig) return entry;
+            seenOrigIds.add(orig.id);
+            restoredEntriesCount++;
+            return orig;
+          });
+
+        for (const orig of origById.values()) {
+          if (!seenOrigIds.has(orig.id) && db.rosters.some((r) => r.id === orig.rosterId)) {
+            db.rosterEntries.push(orig);
+            restoredEntriesCount++;
+          }
+        }
+
+        const nextSettings = { ...db.settings };
+        delete nextSettings.scenarioRestorePoint;
+        db.settings = nextSettings;
+        revalidateAllRostersInSnapshot(db, 'Scenario Employees Restored');
       }
-      const repairSummary = applyRepairForDate(true);
-      revalidateAllRostersInSnapshot(db, 'Scenario Employees Restored');
+
       return {
-        message: `Restored availability and ${date} roster entries for Aarav Nair and Devansh Mehta.`,
+        message:
+          saved
+            ? `Restored exact pre-scenario availability (${restoredEmployeesCount} employee(s)) and ${restoredEntriesCount} roster entry record(s) without affecting unrelated records.`
+            : 'No active scenario changes to restore.',
         conflictsTriggered: 0,
-        repairSummary,
       };
     });
 

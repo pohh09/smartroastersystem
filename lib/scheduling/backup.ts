@@ -7,12 +7,162 @@ import type {
   RosterEntry,
   WorkingRule,
 } from '@/lib/domain/types';
+import { isDateInRange } from '@/lib/utils';
 import {
   hasShiftOverlapConflict,
   isEmployeeOnApprovedLeave,
   isEmployeeUnavailable,
   wouldBreakWeeklyOffRule,
 } from './validator';
+
+export interface BackupEligibilityResult {
+  eligible: boolean;
+  reason?: string;
+  hasExistingAssignment: boolean;
+  hasSkillMatch: boolean;
+  isSamePod: boolean;
+  currentBrandCountOnDate: number;
+  monthlyWorkingDays: number;
+  entry?: RosterEntry;
+}
+
+export function evaluateBackupCandidate(params: {
+  employee: Employee;
+  date: string;
+  brand: Brand;
+  process: Process;
+  assignments: Assignment[];
+  rosterEntries: RosterEntry[];
+  leaveRequests: LeaveRequest[];
+  workingRules: WorkingRule[];
+  previousMonthEntries?: RosterEntry[];
+  maxConsecutiveWorkingDays?: number;
+}): BackupEligibilityResult {
+  const {
+    employee: emp,
+    date,
+    brand,
+    process,
+    assignments,
+    rosterEntries,
+    leaveRequests,
+    workingRules,
+    previousMonthEntries = [],
+    maxConsecutiveWorkingDays = 6,
+  } = params;
+
+  const entry = rosterEntries.find((e) => e.employeeId === emp.id && e.date === date);
+  const existingAllocs = entry?.status === 'WORKING' ? entry.allocations : [];
+  const currentBrandCountOnDate = new Set(existingAllocs.map((a) => a.brandId)).size;
+  const monthlyWorkingDays = rosterEntries.filter(
+    (e) => e.employeeId === emp.id && e.status === 'WORKING'
+  ).length;
+  const isSamePod = emp.podId === brand.podId;
+  const hasSkillMatch = emp.skills.some(
+    (s) =>
+      s.toUpperCase() === process.shortCode.toUpperCase() ||
+      s.toUpperCase() === process.category.toUpperCase()
+  );
+  const hasExistingAssignment = assignments.some(
+    (a) =>
+      a.employeeId === emp.id &&
+      a.brandId === brand.id &&
+      a.processId === process.id &&
+      a.status === 'ACTIVE' &&
+      isDateInRange(date, a.effectiveFrom, a.effectiveTo || undefined)
+  );
+
+  const fail = (reason: string): BackupEligibilityResult => ({
+    eligible: false,
+    reason,
+    hasExistingAssignment,
+    hasSkillMatch,
+    isSamePod,
+    currentBrandCountOnDate,
+    monthlyWorkingDays,
+    entry,
+  });
+
+  if (brand.status !== 'ACTIVE' || process.status !== 'ACTIVE' || process.brandId !== brand.id) {
+    return fail('Target brand or process is not active.');
+  }
+
+  if (emp.employmentStatus === 'INACTIVE') {
+    return fail(`${emp.fullName} is marked INACTIVE and cannot be assigned.`);
+  }
+
+  const approvedLeave = isEmployeeOnApprovedLeave(emp.id, date, leaveRequests);
+  if (approvedLeave) {
+    return fail(
+      `${emp.fullName} is on approved ${approvedLeave.leaveType} on ${date}.`
+    );
+  }
+
+  const unavail = isEmployeeUnavailable(emp, date);
+  if (unavail.unavailable) {
+    return fail(`${emp.fullName} is unavailable on ${date}: ${unavail.reason}.`);
+  }
+
+  if (
+    entry?.status === 'LEAVE' ||
+    entry?.status === 'COMP_OFF' ||
+    entry?.status === 'UNAVAILABLE'
+  ) {
+    return fail(`${emp.fullName} has roster status ${entry.status} on ${date}.`);
+  }
+
+  if (existingAllocs.some((a) => a.brandId === brand.id && a.processId === process.id)) {
+    return fail(`${emp.fullName} is already assigned to ${brand.name} (${process.shortCode}) on ${date}.`);
+  }
+
+  const rulesByProcessId = new Map(workingRules.map((r) => [r.processId, r]));
+  const targetShift = rulesByProcessId.get(process.id)?.shiftType ?? 'GENERAL';
+  const simulatedAllocs = [
+    ...existingAllocs,
+    { brandId: brand.id, processId: process.id, shiftType: targetShift },
+  ];
+  const clash = hasShiftOverlapConflict(simulatedAllocs, emp, rulesByProcessId);
+  if (clash.conflict) {
+    return fail(clash.reason ?? 'Backup assignment violates shift or daily brand capacity.');
+  }
+
+  if (entry?.status !== 'WORKING') {
+    const weeklyCheck = wouldBreakWeeklyOffRule({
+      employeeId: emp.id,
+      date,
+      entries: rosterEntries,
+      previousMonthEntries,
+      maxConsecutiveDays: maxConsecutiveWorkingDays,
+    });
+    if (weeklyCheck.violates) {
+      return fail(
+        `Cannot assign backup on ${date}: ${emp.fullName} would work ${weeklyCheck.streakLength} consecutive days without a mandatory weekly off.`
+      );
+    }
+  }
+
+  const roleOrSkillEligible =
+    hasSkillMatch ||
+    hasExistingAssignment ||
+    emp.role === 'SPECIALIST' ||
+    emp.role === 'POD_LEAD' ||
+    process.category === 'CUSTOM';
+  if (!roleOrSkillEligible) {
+    return fail(
+      `${emp.fullName} lacks an active assignment, ${process.shortCode} skill, or specialist/pod-lead relief eligibility.`
+    );
+  }
+
+  return {
+    eligible: true,
+    hasExistingAssignment,
+    hasSkillMatch,
+    isSamePod,
+    currentBrandCountOnDate,
+    monthlyWorkingDays,
+    entry,
+  };
+}
 
 export interface BackupCandidate {
   employee: Employee;
@@ -56,89 +206,31 @@ export function findBackupCandidates(input: FindBackupInput): BackupCandidate[] 
   const targetRule = rulesByProcessId.get(process.id);
   const targetShift = targetRule?.shiftType ?? 'GENERAL';
 
-  const entriesOnDate = new Map(
-    rosterEntries.filter((e) => e.date === date).map((e) => [e.employeeId, e])
-  );
-
-  const monthlyWorkCounts = new Map<string, number>();
-  for (const e of rosterEntries) {
-    if (e.status === 'WORKING') {
-      monthlyWorkCounts.set(e.employeeId, (monthlyWorkCounts.get(e.employeeId) ?? 0) + 1);
-    }
-  }
-
   const candidates: BackupCandidate[] = [];
 
   for (const emp of employees) {
-    if (emp.employmentStatus === 'INACTIVE') continue;
-    if (isEmployeeOnApprovedLeave(emp.id, date, leaveRequests)) continue;
-    if (isEmployeeUnavailable(emp, date).unavailable) continue;
+    const check = evaluateBackupCandidate({
+      employee: emp,
+      date,
+      brand,
+      process,
+      assignments,
+      rosterEntries,
+      leaveRequests,
+      workingRules,
+      previousMonthEntries,
+      maxConsecutiveWorkingDays,
+    });
+    if (!check.eligible) continue;
 
-    const entry = entriesOnDate.get(emp.id);
-    if (
-      entry?.status === 'LEAVE' ||
-      entry?.status === 'COMP_OFF' ||
-      entry?.status === 'UNAVAILABLE'
-    ) {
-      continue;
-    }
-
-    const existingAllocs = entry?.status === 'WORKING' ? entry.allocations : [];
-
-    // Already working on this exact process today -> not a new backup
-    if (
-      existingAllocs.some((a) => a.brandId === brand.id && a.processId === process.id)
-    ) {
-      continue;
-    }
-
-    // Check if adding this allocation would cause shift/capacity conflict
-    const simulatedAllocs = [
-      ...existingAllocs,
-      { brandId: brand.id, processId: process.id, shiftType: targetShift },
-    ];
-    const clash = hasShiftOverlapConflict(simulatedAllocs, emp, rulesByProcessId);
-    if (clash.conflict) continue;
-
-    if (
-      entry?.status !== 'WORKING' &&
-      wouldBreakWeeklyOffRule({
-        employeeId: emp.id,
-        date,
-        entries: rosterEntries,
-        previousMonthEntries,
-        maxConsecutiveDays: maxConsecutiveWorkingDays,
-      }).violates
-    ) {
-      continue;
-    }
-
-    const isSamePod = emp.podId === brand.podId;
-    const hasSkillMatch = emp.skills.some(
-      (s) =>
-        s.toUpperCase() === process.shortCode.toUpperCase() ||
-        s.toUpperCase() === process.category.toUpperCase()
-    );
-
-    const hasExistingAssignment = assignments.some(
-      (a) =>
-        a.employeeId === emp.id &&
-        a.brandId === brand.id &&
-        a.processId === process.id &&
-        a.status === 'ACTIVE'
-    );
-
-    const isEligible =
-      hasSkillMatch ||
-      hasExistingAssignment ||
-      emp.role === 'SPECIALIST' ||
-      emp.role === 'POD_LEAD' ||
-      process.category === 'CUSTOM';
-
-    if (!isEligible) continue;
-
-    const currentBrandCountOnDate = new Set(existingAllocs.map((a) => a.brandId)).size;
-    const monthlyWorkingDays = monthlyWorkCounts.get(emp.id) ?? 0;
+    const {
+      hasExistingAssignment,
+      hasSkillMatch,
+      isSamePod,
+      currentBrandCountOnDate,
+      monthlyWorkingDays,
+      entry,
+    } = check;
 
     let score = 0;
     const reasons: string[] = [];

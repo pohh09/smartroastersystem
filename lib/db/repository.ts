@@ -93,6 +93,7 @@ export async function ensureSeeded(): Promise<{ mode: 'mongodb' | 'local'; seede
 
 async function replaceAllInMongo(seed: RosterDatabaseSnapshot): Promise<void> {
   await connectToMongo();
+  await RosterModel.collection.dropIndex('year_1_month_1').catch(() => {});
   await Promise.all([
     PodModel.deleteMany({}),
     EmployeeModel.deleteMany({}),
@@ -180,6 +181,9 @@ export async function getFullSnapshot(): Promise<{
         maxConsecutiveWorkingDays: settingsDoc.maxConsecutiveWorkingDays,
         preferSoftWeeklyOffsOverCoverageGap: settingsDoc.preferSoftWeeklyOffsOverCoverageGap,
         autoFlagSingleResourceRisk: settingsDoc.autoFlagSingleResourceRisk,
+        ...(settingsDoc.scenarioRestorePoint
+          ? { scenarioRestorePoint: settingsDoc.scenarioRestorePoint }
+          : {}),
       }
     : defaultSettings;
 

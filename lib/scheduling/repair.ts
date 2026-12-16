@@ -428,9 +428,17 @@ export function repairAffectedDates(
         leaveRequests,
         isRotationalRestAllowed: true,
       });
+      const nextNotes = resolved.notes || entry.notes;
+      if (
+        entry.status === resolved.status &&
+        entry.allocations.length === 0 &&
+        entry.notes === nextNotes
+      ) {
+        continue;
+      }
       entry.status = resolved.status;
       entry.allocations = [];
-      if (resolved.notes) entry.notes = resolved.notes;
+      if (nextNotes) entry.notes = nextNotes;
       entry.updatedAt = now;
 
       if (resetNonManualOnDates && prevStatus !== resolved.status) {

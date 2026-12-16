@@ -5,8 +5,7 @@ import {
   getPreviousMonthEntriesForRoster,
   revalidateAllRostersInSnapshot,
 } from '@/lib/db/revalidate';
-import { findBackupCandidates } from '@/lib/scheduling/backup';
-import { wouldBreakWeeklyOffRule } from '@/lib/scheduling/validator';
+import { evaluateBackupCandidate, findBackupCandidates } from '@/lib/scheduling/backup';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
 import { createId } from '@/lib/utils';
 
@@ -76,10 +75,45 @@ export async function POST(
 
     const result = await mutateSnapshot((db) => {
       const roster = db.rosters.find((r) => r.id === rosterId);
-      if (!roster) return null;
+      if (!roster) return { status: 'NOT_FOUND' as const, message: 'Roster not found' };
       if (roster.status === 'PUBLISHED' || roster.status === 'NEEDS_REVISION') {
         throw new Error(
           'PUBLISHED_LOCKED:Published roster entries cannot be modified directly. Create a new draft version to assign backup coverage.'
+        );
+      }
+
+      const brand = db.brands.find((b) => b.id === parsed.brandId);
+      const process = db.processes.find((p) => p.id === parsed.processId);
+      const employee = db.employees.find((e) => e.id === parsed.employeeId);
+      if (!brand || !process || !employee) {
+        return {
+          status: 'NOT_FOUND' as const,
+          message: 'Brand, process, or employee not found',
+        };
+      }
+
+      const previousMonthEntries = getPreviousMonthEntriesForRoster(
+        db.rosters,
+        db.rosterEntries,
+        roster.month,
+        roster.year
+      );
+      const rosterEntries = db.rosterEntries.filter((e) => e.rosterId === rosterId);
+      const eligibility = evaluateBackupCandidate({
+        employee,
+        date: parsed.date,
+        brand,
+        process,
+        assignments: db.assignments,
+        rosterEntries,
+        leaveRequests: db.leaveRequests,
+        workingRules: db.workingRules,
+        previousMonthEntries,
+        maxConsecutiveWorkingDays: db.settings.maxConsecutiveWorkingDays,
+      });
+      if (!eligibility.eligible) {
+        throw new Error(
+          `BACKUP_INELIGIBLE:${eligibility.reason || 'Candidate is not eligible for backup coverage on this date.'}`
         );
       }
 
@@ -92,28 +126,6 @@ export async function POST(
           e.employeeId === parsed.employeeId &&
           e.date === parsed.date
       );
-
-      const currentEntry = entryIdx !== -1 ? db.rosterEntries[entryIdx] : undefined;
-      if (currentEntry?.status !== 'WORKING') {
-        const previousMonthEntries = getPreviousMonthEntriesForRoster(
-          db.rosters,
-          db.rosterEntries,
-          roster.month,
-          roster.year
-        );
-        const check = wouldBreakWeeklyOffRule({
-          employeeId: parsed.employeeId,
-          date: parsed.date,
-          entries: db.rosterEntries.filter((e) => e.rosterId === rosterId),
-          previousMonthEntries,
-          maxConsecutiveDays: db.settings.maxConsecutiveWorkingDays,
-        });
-        if (check.violates) {
-          throw new Error(
-            `WEEKLY_OFF_VIOLATION:Cannot assign backup on ${parsed.date}: employee would work ${check.streakLength} consecutive days without a mandatory weekly off.`
-          );
-        }
-      }
 
       if (entryIdx !== -1) {
         const entry = db.rosterEntries[entryIdx];
@@ -164,16 +176,20 @@ export async function POST(
 
       revalidateAllRostersInSnapshot(db, 'Backup Resource Assigned');
       return {
+        status: 'OK' as const,
         roster: db.rosters.find((r) => r.id === rosterId)!,
         conflicts: db.conflicts.filter((c) => c.rosterId === rosterId),
       };
     });
 
-    if (!result) return jsonError('Roster not found', 404);
-    return jsonOk(result);
+    if (result.status === 'NOT_FOUND') return jsonError(result.message, 404);
+    return jsonOk({ roster: result.roster, conflicts: result.conflicts });
   } catch (err) {
     if (err instanceof Error && err.message.startsWith('PUBLISHED_LOCKED:')) {
       return jsonError(err.message.slice('PUBLISHED_LOCKED:'.length), 409);
+    }
+    if (err instanceof Error && err.message.startsWith('BACKUP_INELIGIBLE:')) {
+      return jsonError(err.message.slice('BACKUP_INELIGIBLE:'.length), 409);
     }
     if (err instanceof Error && err.message.startsWith('WEEKLY_OFF_VIOLATION:')) {
       return jsonError(err.message.slice('WEEKLY_OFF_VIOLATION:'.length), 409);

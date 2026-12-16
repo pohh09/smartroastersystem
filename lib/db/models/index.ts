@@ -282,6 +282,7 @@ const AppSettingsSchema = new Schema<AppSettings & { key: string }>(
     maxConsecutiveWorkingDays: { type: Number, default: 6 },
     preferSoftWeeklyOffsOverCoverageGap: { type: Boolean, default: true },
     autoFlagSingleResourceRisk: { type: Boolean, default: true },
+    scenarioRestorePoint: { type: Schema.Types.Mixed, default: undefined },
   },
   createBaseOptions()
 );

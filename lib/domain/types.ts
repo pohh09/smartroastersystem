@@ -245,12 +245,19 @@ export interface Roster {
   updatedAt: string;
 }
 
+export interface ScenarioRestorePoint {
+  employeeAvailability: Record<string, Employee['availability']>;
+  originalEntries: RosterEntry[];
+  addedEntryIds: string[];
+}
+
 export interface AppSettings {
   companyName: string;
   defaultHolidayRegion: string;
   maxConsecutiveWorkingDays: number;
   preferSoftWeeklyOffsOverCoverageGap: boolean;
   autoFlagSingleResourceRisk: boolean;
+  scenarioRestorePoint?: ScenarioRestorePoint;
 }
 
 export interface RosterDatabaseSnapshot {
