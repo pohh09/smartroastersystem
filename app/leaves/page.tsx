@@ -584,6 +584,20 @@ export default function LeavesAndHolidaysPage() {
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
+              {leaveType === 'COMP_OFF' && (
+                <p className="mt-1.5 text-xs text-slate-600">
+                  Available comp-off balance for{' '}
+                  <strong>{empMap.get(employeeId)?.fullName ?? 'employee'}</strong>:{' '}
+                  <strong>{empMap.get(employeeId)?.compOffBalance ?? 0} day(s)</strong>
+                  {(empMap.get(employeeId)?.compOffBalance ?? 0) === 0 &&
+                    leaveStatus === 'APPROVED' && (
+                      <span className="text-rose-600">
+                        {' '}
+                        — balance is 0, approval will be blocked.
+                      </span>
+                    )}
+                </p>
+              )}
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setLeaveDialog(false)}>

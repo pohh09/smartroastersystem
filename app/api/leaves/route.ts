@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { getFullSnapshot, mutateSnapshot } from '@/lib/db/repository';
-import { revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
+import { reconcileCompOffBalance, revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
 import { LeaveRequestInputSchema } from '@/lib/domain/schemas';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
 import { createId } from '@/lib/utils';
@@ -32,6 +32,7 @@ export async function POST(req: NextRequest) {
         createdAt: now,
         updatedAt: now,
       };
+      reconcileCompOffBalance(db, null, created);
       db.leaveRequests.push(created);
       if (created.status === 'APPROVED') {
         revalidateAllRostersInSnapshot(db, 'Approved Leave Added');
@@ -41,6 +42,9 @@ export async function POST(req: NextRequest) {
 
     return jsonOk({ leaveRequest }, 201);
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('COMP_OFF_INSUFFICIENT:')) {
+      return jsonError(err.message.slice('COMP_OFF_INSUFFICIENT:'.length), 400);
+    }
     return handleApiError(err);
   }
 }

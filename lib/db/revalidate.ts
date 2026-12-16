@@ -1,7 +1,73 @@
-import type { Roster, RosterDatabaseSnapshot, RosterEntry } from '@/lib/domain/types';
+import type { LeaveRequest, Roster, RosterDatabaseSnapshot, RosterEntry } from '@/lib/domain/types';
 import { backfillMissingRosterEntries } from '@/lib/scheduling/reconcile';
 import { validateRoster } from '@/lib/scheduling/validator';
-import { getPreviousMonthYear } from '@/lib/utils';
+import { countInclusiveDays, getPreviousMonthYear } from '@/lib/utils';
+
+export function reconcileCompOffBalance(
+  db: RosterDatabaseSnapshot,
+  prevLeave: LeaveRequest | null,
+  nextLeave: LeaveRequest | null
+): void {
+  const prevDays =
+    prevLeave && prevLeave.leaveType === 'COMP_OFF' && prevLeave.status === 'APPROVED'
+      ? countInclusiveDays(prevLeave.startDate, prevLeave.endDate)
+      : 0;
+  const nextDays =
+    nextLeave && nextLeave.leaveType === 'COMP_OFF' && nextLeave.status === 'APPROVED'
+      ? countInclusiveDays(nextLeave.startDate, nextLeave.endDate)
+      : 0;
+
+  if (prevDays === 0 && nextDays === 0) return;
+
+  const now = new Date().toISOString();
+  if (prevLeave && nextLeave && prevLeave.employeeId === nextLeave.employeeId) {
+    const delta = nextDays - prevDays;
+    if (delta === 0) return;
+    const empIdx = db.employees.findIndex((e) => e.id === nextLeave.employeeId);
+    if (empIdx === -1) return;
+    const available = db.employees[empIdx].compOffBalance ?? 0;
+    if (delta > 0 && available < delta) {
+      throw new Error(
+        `COMP_OFF_INSUFFICIENT:Cannot approve comp-off: ${db.employees[empIdx].fullName} has ${available} comp-off day(s) remaining (${delta} additional day(s) required).`
+      );
+    }
+    db.employees[empIdx] = {
+      ...db.employees[empIdx],
+      compOffBalance: Math.max(0, available - delta),
+      updatedAt: now,
+    };
+    return;
+  }
+
+  if (prevDays > 0 && prevLeave) {
+    const prevIdx = db.employees.findIndex((e) => e.id === prevLeave.employeeId);
+    if (prevIdx !== -1) {
+      db.employees[prevIdx] = {
+        ...db.employees[prevIdx],
+        compOffBalance: (db.employees[prevIdx].compOffBalance ?? 0) + prevDays,
+        updatedAt: now,
+      };
+    }
+  }
+
+  if (nextDays > 0 && nextLeave) {
+    const nextIdx = db.employees.findIndex((e) => e.id === nextLeave.employeeId);
+    if (nextIdx === -1) {
+      throw new Error('COMP_OFF_INSUFFICIENT:Target employee not found.');
+    }
+    const available = db.employees[nextIdx].compOffBalance ?? 0;
+    if (available < nextDays) {
+      throw new Error(
+        `COMP_OFF_INSUFFICIENT:Cannot approve comp-off: ${db.employees[nextIdx].fullName} has ${available} comp-off day(s) remaining (${nextDays} day(s) requested).`
+      );
+    }
+    db.employees[nextIdx] = {
+      ...db.employees[nextIdx],
+      compOffBalance: available - nextDays,
+      updatedAt: now,
+    };
+  }
+}
 
 export function getPreviousMonthEntriesForRoster(
   rosters: Roster[],

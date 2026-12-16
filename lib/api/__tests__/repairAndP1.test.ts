@@ -26,6 +26,8 @@ vi.mock('@/lib/db/repository', () => ({
   saveGeneratedRoster: vi.fn(async () => {}),
 }));
 
+import { POST as createLeave } from '@/app/api/leaves/route';
+import { DELETE as deleteLeave, PATCH as patchLeave } from '@/app/api/leaves/[id]/route';
 import { POST as repairRoster } from '@/app/api/rosters/[id]/repair/route';
 
 describe('P1-6: Repair affected days preview and apply', () => {
@@ -239,5 +241,90 @@ describe('P1-7: preferredShift soft scoring and violation warning', () => {
     );
     expect(shiftWarn?.severity).toBe('WARNING');
     expect(forcedMismatch.roster.summary.criticalConflicts).toBe(0);
+  });
+});
+
+describe('P1-8: compOffBalance enforcement and deduction', () => {
+  beforeEach(() => {
+    memDb = buildInitialSeedData();
+  });
+
+  it('blocks comp-off approval when compOffBalance is zero, deducts on approval, and refunds on rejection/deletion', async () => {
+    const zeroEmp = memDb.employees.find((e) => e.id === 'emp-002')!;
+    expect(zeroEmp.compOffBalance).toBe(0);
+
+    // 1. Direct approved comp-off with 0 balance must fail with 400
+    const badPostReq = new NextRequest('http://localhost/api/leaves', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        employeeId: zeroEmp.id,
+        leaveType: 'COMP_OFF',
+        startDate: '2026-12-22',
+        endDate: '2026-12-22',
+        status: 'APPROVED',
+        reason: 'Comp-off test',
+      }),
+    });
+    const badPostRes = await createLeave(badPostReq);
+    expect(badPostRes.status).toBe(400);
+
+    // 2. Pending comp-off created, then PATCH to APPROVED with 0 balance must fail with 400
+    const pendingPostReq = new NextRequest('http://localhost/api/leaves', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        employeeId: zeroEmp.id,
+        leaveType: 'COMP_OFF',
+        startDate: '2026-12-22',
+        endDate: '2026-12-22',
+        status: 'PENDING',
+        reason: 'Pending comp-off test',
+      }),
+    });
+    const pendingPostRes = await createLeave(pendingPostReq);
+    expect(pendingPostRes.status).toBe(201);
+    const { leaveRequest: pendingLeave } = await pendingPostRes.json();
+
+    const badApproveReq = new NextRequest(`http://localhost/api/leaves/${pendingLeave.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'APPROVED' }),
+    });
+    const badApproveRes = await patchLeave(badApproveReq, {
+      params: Promise.resolve({ id: pendingLeave.id }),
+    });
+    expect(badApproveRes.status).toBe(400);
+
+    // 3. Employee with compOffBalance = 2 gets deducted by 1 when 1-day COMP_OFF is approved, and refunded on DELETE
+    const balEmp = memDb.employees.find((e) => e.id === 'emp-006')!;
+    const initialBal = balEmp.compOffBalance;
+    expect(initialBal).toBeGreaterThanOrEqual(1);
+
+    const goodPostReq = new NextRequest('http://localhost/api/leaves', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        employeeId: balEmp.id,
+        leaveType: 'COMP_OFF',
+        startDate: '2026-12-23',
+        endDate: '2026-12-23',
+        status: 'APPROVED',
+        reason: 'Approved comp-off deduction test',
+      }),
+    });
+    const goodPostRes = await createLeave(goodPostReq);
+    expect(goodPostRes.status).toBe(201);
+    const { leaveRequest: approvedLeave } = await goodPostRes.json();
+    expect(memDb.employees.find((e) => e.id === balEmp.id)?.compOffBalance).toBe(initialBal - 1);
+
+    const delReq = new NextRequest(`http://localhost/api/leaves/${approvedLeave.id}`, {
+      method: 'DELETE',
+    });
+    const delRes = await deleteLeave(delReq, {
+      params: Promise.resolve({ id: approvedLeave.id }),
+    });
+    expect(delRes.status).toBe(200);
+    expect(memDb.employees.find((e) => e.id === balEmp.id)?.compOffBalance).toBe(initialBal);
   });
 });

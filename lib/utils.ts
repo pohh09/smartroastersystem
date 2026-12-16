@@ -86,6 +86,15 @@ export function getPreviousMonthYear(month: number, year: number): { month: numb
   return month === 1 ? { month: 12, year: year - 1 } : { month: month - 1, year };
 }
 
+export function countInclusiveDays(startDate: string, endDate: string): number {
+  const start = parseDateISO(startDate);
+  const end = parseDateISO(endDate);
+  const startMs = Date.UTC(start.year, start.month - 1, start.day);
+  const endMs = Date.UTC(end.year, end.month - 1, end.day);
+  if (endMs < startMs) return 0;
+  return Math.floor((endMs - startMs) / 86400000) + 1;
+}
+
 export function isDateInRange(date: string, start: string, end?: string): boolean {
   if (!end) return date >= start;
   return date >= start && date <= end;

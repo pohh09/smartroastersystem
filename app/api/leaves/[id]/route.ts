@@ -1,6 +1,6 @@
 import { NextRequest } from 'next/server';
 import { mutateSnapshot } from '@/lib/db/repository';
-import { revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
+import { reconcileCompOffBalance, revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
 import { LeaveRequestInputSchema } from '@/lib/domain/schemas';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
 
@@ -17,10 +17,12 @@ export async function PATCH(
     const updated = await mutateSnapshot((db) => {
       const idx = db.leaveRequests.findIndex((l) => l.id === id);
       if (idx === -1) return null;
-      const next = { ...db.leaveRequests[idx], ...parsed, updatedAt: now };
+      const prev = db.leaveRequests[idx];
+      const next = { ...prev, ...parsed, updatedAt: now };
       if (next.endDate < next.startDate) {
         throw new Error('INVALID_DATE_RANGE');
       }
+      reconcileCompOffBalance(db, prev, next);
       db.leaveRequests[idx] = next;
       revalidateAllRostersInSnapshot(db, `Leave ${next.status}`);
       return next;
@@ -31,6 +33,9 @@ export async function PATCH(
   } catch (err) {
     if (err instanceof Error && err.message === 'INVALID_DATE_RANGE') {
       return jsonError('End date cannot be earlier than start date', 400);
+    }
+    if (err instanceof Error && err.message.startsWith('COMP_OFF_INSUFFICIENT:')) {
+      return jsonError(err.message.slice('COMP_OFF_INSUFFICIENT:'.length), 400);
     }
     return handleApiError(err);
   }
@@ -45,6 +50,7 @@ export async function DELETE(
     const removed = await mutateSnapshot((db) => {
       const target = db.leaveRequests.find((l) => l.id === id);
       if (!target) return null;
+      reconcileCompOffBalance(db, target, null);
       db.leaveRequests = db.leaveRequests.filter((l) => l.id !== id);
       revalidateAllRostersInSnapshot(db, 'Leave Request Deleted');
       return target;
