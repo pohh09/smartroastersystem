@@ -1,6 +1,26 @@
-import type { RosterDatabaseSnapshot } from '@/lib/domain/types';
+import type { Roster, RosterDatabaseSnapshot, RosterEntry } from '@/lib/domain/types';
 import { backfillMissingRosterEntries } from '@/lib/scheduling/reconcile';
 import { validateRoster } from '@/lib/scheduling/validator';
+import { getPreviousMonthYear } from '@/lib/utils';
+
+export function getPreviousMonthEntriesForRoster(
+  rosters: Roster[],
+  rosterEntries: RosterEntry[],
+  month: number,
+  year: number
+): RosterEntry[] {
+  const prev = getPreviousMonthYear(month, year);
+  const candidates = rosters
+    .filter((r) => r.month === prev.month && r.year === prev.year)
+    .sort((a, b) => {
+      if (a.status === 'PUBLISHED' && b.status !== 'PUBLISHED') return -1;
+      if (b.status === 'PUBLISHED' && a.status !== 'PUBLISHED') return 1;
+      return (b.generatedAt || '').localeCompare(a.generatedAt || '');
+    });
+  const prevRoster = candidates[0];
+  if (!prevRoster) return [];
+  return rosterEntries.filter((e) => e.rosterId === prevRoster.id);
+}
 
 export function revalidateAllRostersInSnapshot(
   db: RosterDatabaseSnapshot,
@@ -34,6 +54,13 @@ export function revalidateAllRostersInSnapshot(
       ];
     }
 
+    const previousMonthEntries = getPreviousMonthEntriesForRoster(
+      db.rosters,
+      db.rosterEntries,
+      roster.month,
+      roster.year
+    );
+
     const validation = validateRoster({
       rosterId: roster.id,
       month: roster.month,
@@ -47,6 +74,7 @@ export function revalidateAllRostersInSnapshot(
       publicHolidays: db.publicHolidays,
       leaveRequests: db.leaveRequests,
       settings: db.settings,
+      previousMonthEntries,
     });
 
     // Preserve any manually resolved conflicts that still match the same type+date+brand+process+employee key

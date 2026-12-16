@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { getFullSnapshot, saveGeneratedRoster } from '@/lib/db/repository';
+import { getPreviousMonthEntriesForRoster } from '@/lib/db/revalidate';
 import { GenerateRosterInputSchema } from '@/lib/domain/schemas';
 import { generateMonthlyRoster } from '@/lib/scheduling/engine';
 import { handleApiError, jsonOk } from '@/lib/api/http';
@@ -16,6 +17,12 @@ export async function POST(req: NextRequest) {
     const existingEntries = existing
       ? data.rosterEntries.filter((e) => e.rosterId === existing.id)
       : [];
+    const previousMonthEntries = getPreviousMonthEntriesForRoster(
+      data.rosters,
+      data.rosterEntries,
+      parsed.month,
+      parsed.year
+    );
 
     const generated = generateMonthlyRoster({
       month: parsed.month,
@@ -32,6 +39,7 @@ export async function POST(req: NextRequest) {
       settings: data.settings,
       existingEntries,
       preserveManualEdits: parsed.preserveManualEdits,
+      previousMonthEntries,
     });
 
     await saveGeneratedRoster(generated.roster, generated.entries, generated.conflicts);

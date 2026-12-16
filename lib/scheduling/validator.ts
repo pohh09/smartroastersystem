@@ -13,6 +13,7 @@ import type {
   WorkingRule,
 } from '@/lib/domain/types';
 import {
+  addDaysISO,
   createId,
   getMonthDates,
   getWeekdayFromISO,
@@ -34,6 +35,7 @@ export interface ValidationInput {
   publicHolidays: PublicHoliday[];
   leaveRequests: LeaveRequest[];
   settings: AppSettings;
+  previousMonthEntries?: RosterEntry[];
 }
 
 export interface ValidationResult {
@@ -142,6 +144,62 @@ export function hasShiftOverlapConflict(
   return { conflict: false };
 }
 
+export function getInitialConsecutiveWorkDays(
+  employeeId: string,
+  firstDateOfMonth: string,
+  previousMonthEntries: RosterEntry[] = []
+): number {
+  if (previousMonthEntries.length === 0) return 0;
+  const prevMap = new Map(
+    previousMonthEntries
+      .filter((e) => e.employeeId === employeeId)
+      .map((e) => [e.date, e])
+  );
+  let streak = 0;
+  for (let offset = 1; offset <= 14; offset++) {
+    const prevDate = addDaysISO(firstDateOfMonth, -offset);
+    const entry = prevMap.get(prevDate);
+    if (entry?.status === 'WORKING') {
+      streak++;
+    } else {
+      break;
+    }
+  }
+  return streak;
+}
+
+export function wouldBreakWeeklyOffRule(params: {
+  employeeId: string;
+  date: string;
+  entries: RosterEntry[];
+  previousMonthEntries?: RosterEntry[];
+  maxConsecutiveDays?: number;
+}): { violates: boolean; streakLength: number } {
+  const limit = Math.min(6, Math.max(1, params.maxConsecutiveDays ?? 6));
+  const statusByDate = new Map<string, RosterEntry['status']>();
+  for (const e of params.previousMonthEntries ?? []) {
+    if (e.employeeId === params.employeeId) statusByDate.set(e.date, e.status);
+  }
+  for (const e of params.entries) {
+    if (e.employeeId === params.employeeId) statusByDate.set(e.date, e.status);
+  }
+
+  let back = 0;
+  for (let i = 1; i <= limit + 1; i++) {
+    if (statusByDate.get(addDaysISO(params.date, -i)) === 'WORKING') back++;
+    else break;
+  }
+
+  let forward = 0;
+  for (let i = 1; i <= limit + 1; i++) {
+    if (statusByDate.get(addDaysISO(params.date, i)) === 'WORKING') forward++;
+    else break;
+  }
+
+  const streakLength = back + 1 + forward;
+  return { violates: streakLength > limit, streakLength };
+}
+
 export function validateRoster(input: ValidationInput): ValidationResult {
   const {
     rosterId,
@@ -156,6 +214,7 @@ export function validateRoster(input: ValidationInput): ValidationResult {
     publicHolidays,
     leaveRequests,
     settings,
+    previousMonthEntries = [],
   } = input;
 
   const now = new Date().toISOString();
@@ -357,7 +416,23 @@ export function validateRoster(input: ValidationInput): ValidationResult {
             } else if (unav.unavailable) {
               unavailableReasons.push(`${emp.fullName}: ${unav.reason}`);
             } else if (entry?.status === 'WEEKLY_OFF') {
-              unavailableReasons.push(`${emp.fullName} is marked Weekly Off`);
+              const prevStreak = (() => {
+                let s = 0;
+                for (let k = 1; k <= 7; k++) {
+                  const dPrev = addDaysISO(dateStr, -k);
+                  const prevE =
+                    entriesByEmpDate.get(`${emp.id}:${dPrev}`) ??
+                    previousMonthEntries.find((pe) => pe.employeeId === emp.id && pe.date === dPrev);
+                  if (prevE?.status === 'WORKING') s++;
+                  else break;
+                }
+                return s;
+              })();
+              unavailableReasons.push(
+                prevStreak >= Math.min(6, settings.maxConsecutiveWorkingDays)
+                  ? `${emp.fullName} is on mandatory weekly off (worked ${prevStreak} consecutive days)`
+                  : `${emp.fullName} is on Weekly Off`
+              );
             } else {
               unavailableReasons.push(`${emp.fullName} is not scheduled for this process`);
             }
@@ -423,26 +498,28 @@ export function validateRoster(input: ValidationInput): ValidationResult {
     }
   }
 
+  const mandatoryConsecutiveLimit = Math.min(6, Math.max(1, settings.maxConsecutiveWorkingDays));
   for (const emp of employees) {
     if (emp.employmentStatus === 'INACTIVE') continue;
-    let streak = 0;
-    let streakEndDate = '';
+    let streak = dates[0]
+      ? getInitialConsecutiveWorkDays(emp.id, dates[0], previousMonthEntries)
+      : 0;
     for (const dateStr of dates) {
       const entry = entriesByEmpDate.get(`${emp.id}:${dateStr}`);
       if (entry?.status === 'WORKING') {
         streak++;
-        streakEndDate = dateStr;
-        if (streak === settings.maxConsecutiveWorkingDays + 1) {
+        if (streak > mandatoryConsecutiveLimit) {
           addConflict({
-            date: streakEndDate,
+            date: dateStr,
             type: 'WEEKLY_OFF_CONFLICT',
-            severity: 'WARNING',
+            severity: 'CRITICAL',
             employeeId: emp.id,
-            title: `Consecutive working streak exceeded for ${emp.fullName}`,
-            description: `${emp.fullName} is scheduled for ${streak}+ consecutive days through ${streakEndDate} (limit: ${settings.maxConsecutiveWorkingDays}).`,
-            reason: 'Required single-resource or continuous coverage prevented a rest day.',
+            title: `Mandatory weekly off violated for ${emp.fullName}`,
+            description: `${emp.fullName} is scheduled for ${streak} consecutive working days through ${dateStr} without a rest day (max allowed: ${mandatoryConsecutiveLimit}).`,
+            reason:
+              'Every employee must receive at least one weekly off in every 7-day window, including across month boundaries.',
             suggestedResolution:
-              'Schedule a weekly off or comp-off with backup coverage to restore work-rest balance.',
+              'Mark this day as Weekly Off for the employee and assign an eligible relief or backup employee.',
           });
         }
       } else {

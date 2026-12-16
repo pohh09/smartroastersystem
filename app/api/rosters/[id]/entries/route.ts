@@ -1,7 +1,11 @@
 import { NextRequest } from 'next/server';
 import { mutateSnapshot } from '@/lib/db/repository';
-import { revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
+import {
+  getPreviousMonthEntriesForRoster,
+  revalidateAllRostersInSnapshot,
+} from '@/lib/db/revalidate';
 import { UpdateRosterEntryInputSchema } from '@/lib/domain/schemas';
+import { wouldBreakWeeklyOffRule } from '@/lib/scheduling/validator';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
 
 export async function PATCH(
@@ -24,6 +28,28 @@ export async function PATCH(
       if (idx === -1) return null;
 
       const current = db.rosterEntries[idx];
+      if (parsed.status === 'WORKING') {
+        const previousMonthEntries = getPreviousMonthEntriesForRoster(
+          db.rosters,
+          db.rosterEntries,
+          roster.month,
+          roster.year
+        );
+        const rosterEntries = db.rosterEntries.filter((e) => e.rosterId === rosterId);
+        const check = wouldBreakWeeklyOffRule({
+          employeeId: current.employeeId,
+          date: current.date,
+          entries: rosterEntries,
+          previousMonthEntries,
+          maxConsecutiveDays: db.settings.maxConsecutiveWorkingDays,
+        });
+        if (check.violates) {
+          throw new Error(
+            `WEEKLY_OFF_VIOLATION:Setting WORKING on ${current.date} would create a ${check.streakLength}-day consecutive working streak without a mandatory weekly off.`
+          );
+        }
+      }
+
       db.rosterEntries[idx] = {
         ...current,
         status: parsed.status,
@@ -48,6 +74,9 @@ export async function PATCH(
     if (!result) return jsonError('Roster or entry not found', 404);
     return jsonOk(result);
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('WEEKLY_OFF_VIOLATION:')) {
+      return jsonError(err.message.slice('WEEKLY_OFF_VIOLATION:'.length), 409);
+    }
     return handleApiError(err);
   }
 }

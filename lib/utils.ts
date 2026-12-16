@@ -76,6 +76,16 @@ export function getWeekdayFromISO(dateStr: string): Weekday {
   return new Date(Date.UTC(year, month - 1, day)).getUTCDay() as Weekday;
 }
 
+export function addDaysISO(dateStr: string, deltaDays: number): string {
+  const { year, month, day } = parseDateISO(dateStr);
+  const dt = new Date(Date.UTC(year, month - 1, day + deltaDays));
+  return formatDateISO(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+}
+
+export function getPreviousMonthYear(month: number, year: number): { month: number; year: number } {
+  return month === 1 ? { month: 12, year: year - 1 } : { month: month - 1, year };
+}
+
 export function isDateInRange(date: string, start: string, end?: string): boolean {
   if (!end) return date >= start;
   return date >= start && date <= end;

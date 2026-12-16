@@ -14,6 +14,7 @@ import { generateMonthlyRoster } from '@/lib/scheduling/engine';
 import { validateRoster } from '@/lib/scheduling/validator';
 import { isOperatingDay } from '@/lib/scheduling/calendar';
 import { findBackupCandidates } from '@/lib/scheduling/backup';
+import { buildInitialSeedData } from '@/lib/db/seedData';
 
 const TS = '2026-12-01T00:00:00.000Z';
 
@@ -125,31 +126,33 @@ const christmasHoliday: PublicHoliday = {
 };
 
 describe('RosterFlow Deterministic Scheduling & Validation Engine', () => {
-  it('1. A 365-day brand receives coverage on Sundays and public holidays', () => {
+  it('1. A 365-day brand receives coverage on Sundays and public holidays (with relief backup)', () => {
     const emp = makeEmployee({ id: 'e1', employeeCode: 'EMP-001', weeklyOffPreferences: [0] });
+    const relief = makeEmployee({ id: 'e2', employeeCode: 'EMP-002', weeklyOffPreferences: [3] });
     const brand = makeBrand({ id: 'b1', name: 'AllYear Brand', defaultOperatingPattern: '365_DAYS' });
     const { process, rule } = makeProcessAndRule({ id: 'p1', brandId: 'b1', pattern: '365_DAYS' });
-    const asgn = makeAssignment('a1', 'e1', 'b1', 'p1');
+    const asgn1 = makeAssignment('a1', 'e1', 'b1', 'p1');
+    const asgn2: Assignment = { ...makeAssignment('a2', 'e2', 'b1', 'p1'), allocationType: 'BACKUP' };
 
     const result = generateMonthlyRoster({
       month: 12,
       year: 2026,
-      employees: [emp],
+      employees: [emp, relief],
       brands: [brand],
       processes: [process],
       workingRules: [rule],
-      assignments: [asgn],
+      assignments: [asgn1, asgn2],
       publicHolidays: [christmasHoliday],
       leaveRequests: [],
       settings: baseSettings,
     });
 
     // 2026-12-06 is a Sunday, 2026-12-25 is Christmas
-    const sundayEntry = result.entries.find((e) => e.date === '2026-12-06');
-    const holidayEntry = result.entries.find((e) => e.date === '2026-12-25');
+    const sundayWorking = result.entries.filter((e) => e.date === '2026-12-06' && e.status === 'WORKING');
+    const holidayWorking = result.entries.filter((e) => e.date === '2026-12-25' && e.status === 'WORKING');
 
-    expect(sundayEntry?.status).toBe('WORKING');
-    expect(holidayEntry?.status).toBe('WORKING');
+    expect(sundayWorking.length).toBeGreaterThanOrEqual(1);
+    expect(holidayWorking.length).toBeGreaterThanOrEqual(1);
     expect(result.roster.summary.coveragePercentage).toBe(100);
     expect(result.roster.summary.criticalConflicts).toBe(0);
   });
@@ -653,5 +656,157 @@ describe('RosterFlow Deterministic Scheduling & Validation Engine', () => {
 
     expect(revalidated.isValid).toBe(false);
     expect(revalidated.summary.coveragePercentage).toBe(0);
+  });
+
+  it('15. Mandatory weekly off enforces max 6 consecutive working days, crosses month boundaries, assigns relief, or flags CRITICAL', () => {
+    const primary = makeEmployee({ id: 'e1', employeeCode: 'EMP-001', weeklyOffPreferences: [0] });
+    const relief = makeEmployee({ id: 'e2', employeeCode: 'EMP-002', weeklyOffPreferences: [3] });
+    const brand = makeBrand({ id: 'b1', name: 'AllYear', resourceType: 'SINGLE_RESOURCE', defaultOperatingPattern: '365_DAYS' });
+    const { process, rule } = makeProcessAndRule({ id: 'p1', brandId: 'b1', pattern: '365_DAYS' });
+
+    const previousMonthEntries: RosterEntry[] = [
+      '2026-11-25',
+      '2026-11-26',
+      '2026-11-27',
+      '2026-11-28',
+      '2026-11-29',
+      '2026-11-30',
+    ].map((d, idx) => ({
+      id: `prev-${idx}`,
+      rosterId: 'rost-2026-11',
+      date: d,
+      employeeId: 'e1',
+      status: 'WORKING',
+      allocations: [{ brandId: 'b1', processId: 'p1', shiftType: 'GENERAL' }],
+      isManualEdit: false,
+      createdAt: TS,
+      updatedAt: TS,
+    }));
+
+    const withRelief = generateMonthlyRoster({
+      month: 12,
+      year: 2026,
+      employees: [primary, relief],
+      brands: [brand],
+      processes: [process],
+      workingRules: [rule],
+      assignments: [
+        makeAssignment('a1', 'e1', 'b1', 'p1'),
+        { ...makeAssignment('a2', 'e2', 'b1', 'p1'), allocationType: 'BACKUP' },
+      ],
+      publicHolidays: [],
+      leaveRequests: [],
+      settings: baseSettings,
+      previousMonthEntries,
+    });
+
+    // Primary worked Nov 25..30 (6 straight days) -> MUST rest Dec 1, relief covers Dec 1
+    const dec1Primary = withRelief.entries.find((e) => e.employeeId === 'e1' && e.date === '2026-12-01');
+    const dec1Relief = withRelief.entries.find((e) => e.employeeId === 'e2' && e.date === '2026-12-01');
+    expect(dec1Primary?.status).toBe('WEEKLY_OFF');
+    expect(dec1Relief?.status).toBe('WORKING');
+    expect(withRelief.roster.summary.criticalConflicts).toBe(0);
+
+    // Without relief, slot stays empty on mandatory rest days and raises CRITICAL conflict
+    const withoutRelief = generateMonthlyRoster({
+      month: 12,
+      year: 2026,
+      employees: [primary],
+      brands: [brand],
+      processes: [process],
+      workingRules: [rule],
+      assignments: [makeAssignment('a1', 'e1', 'b1', 'p1')],
+      publicHolidays: [],
+      leaveRequests: [],
+      settings: baseSettings,
+      previousMonthEntries,
+    });
+    const noReliefDec1 = withoutRelief.entries.find((e) => e.employeeId === 'e1' && e.date === '2026-12-01');
+    expect(noReliefDec1?.status).toBe('WEEKLY_OFF');
+    expect(withoutRelief.conflicts.some((c) => c.date === '2026-12-01' && c.severity === 'CRITICAL')).toBe(true);
+
+    // Validator catches a manual 7-day working streak across month boundary as CRITICAL
+    const forcedWorkOnDec1 = withRelief.entries.map((e) =>
+      e.employeeId === 'e1' && e.date === '2026-12-01'
+        ? { ...e, status: 'WORKING' as const, allocations: [{ brandId: 'b1', processId: 'p1', shiftType: 'GENERAL' as const }], isManualEdit: true }
+        : e
+    );
+    const valStreak = validateRoster({
+      rosterId: 'r-streak',
+      month: 12,
+      year: 2026,
+      entries: forcedWorkOnDec1,
+      employees: [primary, relief],
+      brands: [brand],
+      processes: [process],
+      workingRules: [rule],
+      assignments: [makeAssignment('a1', 'e1', 'b1', 'p1')],
+      publicHolidays: [],
+      leaveRequests: [],
+      settings: baseSettings,
+      previousMonthEntries,
+    });
+    expect(
+      valStreak.conflicts.some(
+        (c) => c.employeeId === 'e1' && c.date === '2026-12-01' && c.severity === 'CRITICAL'
+      )
+    ).toBe(true);
+
+    // Backup finder rejects candidates whose working streak would exceed 6 days
+    const sixDaysEntries: RosterEntry[] = [
+      '2026-12-10',
+      '2026-12-11',
+      '2026-12-12',
+      '2026-12-13',
+      '2026-12-14',
+      '2026-12-16',
+    ].map((d, idx) => ({
+      id: `bkp-${idx}`,
+      rosterId: 'r-bkp',
+      date: d,
+      employeeId: 'e2',
+      status: 'WORKING',
+      allocations: [{ brandId: 'b-other', processId: 'p-other', shiftType: 'GENERAL' }],
+      isManualEdit: false,
+      createdAt: TS,
+      updatedAt: TS,
+    }));
+    const backupOnDec15 = findBackupCandidates({
+      date: '2026-12-15',
+      brand,
+      process,
+      employees: [relief],
+      assignments: [],
+      rosterEntries: sixDaysEntries,
+      leaveRequests: [],
+      workingRules: [rule],
+    });
+    expect(backupOnDec15).toHaveLength(0);
+  });
+
+  it('16. Seeded Dec 2026 roster guarantees weekly offs and max 6 consecutive working days for every employee', () => {
+    const seed = buildInitialSeedData();
+    const roster = seed.rosters[0];
+    const entries = seed.rosterEntries.filter((e) => e.rosterId === roster.id);
+
+    for (const emp of seed.employees) {
+      const empEntries = entries
+        .filter((e) => e.employeeId === emp.id)
+        .sort((a, b) => a.date.localeCompare(b.date));
+      let streak = 0;
+      let maxStreak = 0;
+      let weeklyOffs = 0;
+      for (const e of empEntries) {
+        if (e.status === 'WEEKLY_OFF') weeklyOffs++;
+        if (e.status === 'WORKING') {
+          streak++;
+          maxStreak = Math.max(maxStreak, streak);
+        } else {
+          streak = 0;
+        }
+      }
+      expect(maxStreak, `${emp.employeeCode} exceeded 6 consecutive working days`).toBeLessThanOrEqual(6);
+      expect(weeklyOffs, `${emp.employeeCode} got zero weekly offs`).toBeGreaterThan(0);
+    }
   });
 });

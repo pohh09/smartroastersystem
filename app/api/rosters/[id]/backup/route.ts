@@ -1,8 +1,12 @@
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { getFullSnapshot, mutateSnapshot } from '@/lib/db/repository';
-import { revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
+import {
+  getPreviousMonthEntriesForRoster,
+  revalidateAllRostersInSnapshot,
+} from '@/lib/db/revalidate';
 import { findBackupCandidates } from '@/lib/scheduling/backup';
+import { wouldBreakWeeklyOffRule } from '@/lib/scheduling/validator';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
 import { createId } from '@/lib/utils';
 
@@ -36,7 +40,11 @@ export async function GET(
       return jsonError('Brand or process not found', 404);
     }
 
+    const roster = data.rosters.find((r) => r.id === rosterId);
     const rosterEntries = data.rosterEntries.filter((e) => e.rosterId === rosterId);
+    const previousMonthEntries = roster
+      ? getPreviousMonthEntriesForRoster(data.rosters, data.rosterEntries, roster.month, roster.year)
+      : [];
     const candidates = findBackupCandidates({
       date,
       brand,
@@ -46,6 +54,8 @@ export async function GET(
       rosterEntries,
       leaveRequests: data.leaveRequests,
       workingRules: data.workingRules,
+      previousMonthEntries,
+      maxConsecutiveWorkingDays: data.settings.maxConsecutiveWorkingDays,
     });
 
     return jsonOk({ candidates });
@@ -77,6 +87,28 @@ export async function POST(
           e.employeeId === parsed.employeeId &&
           e.date === parsed.date
       );
+
+      const currentEntry = entryIdx !== -1 ? db.rosterEntries[entryIdx] : undefined;
+      if (currentEntry?.status !== 'WORKING') {
+        const previousMonthEntries = getPreviousMonthEntriesForRoster(
+          db.rosters,
+          db.rosterEntries,
+          roster.month,
+          roster.year
+        );
+        const check = wouldBreakWeeklyOffRule({
+          employeeId: parsed.employeeId,
+          date: parsed.date,
+          entries: db.rosterEntries.filter((e) => e.rosterId === rosterId),
+          previousMonthEntries,
+          maxConsecutiveDays: db.settings.maxConsecutiveWorkingDays,
+        });
+        if (check.violates) {
+          throw new Error(
+            `WEEKLY_OFF_VIOLATION:Cannot assign backup on ${parsed.date}: employee would work ${check.streakLength} consecutive days without a mandatory weekly off.`
+          );
+        }
+      }
 
       if (entryIdx !== -1) {
         const entry = db.rosterEntries[entryIdx];
@@ -149,6 +181,9 @@ export async function POST(
     if (!result) return jsonError('Roster not found', 404);
     return jsonOk(result);
   } catch (err) {
+    if (err instanceof Error && err.message.startsWith('WEEKLY_OFF_VIOLATION:')) {
+      return jsonError(err.message.slice('WEEKLY_OFF_VIOLATION:'.length), 409);
+    }
     return handleApiError(err);
   }
 }

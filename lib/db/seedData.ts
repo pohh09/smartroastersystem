@@ -496,6 +496,10 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
   addAsgn('asgn-050', 'emp-009', 'brd-013', 'proc-013-acc', 'SECONDARY');
   addAsgn('asgn-051', 'emp-017', 'brd-014', 'proc-014-ret', 'BACKUP');
   addAsgn('asgn-052', 'emp-025', 'brd-015', 'proc-015-ret', 'SECONDARY');
+  addAsgn('asgn-053', 'emp-016', 'brd-007', 'proc-007-cs', 'BACKUP');
+  addAsgn('asgn-054', 'emp-024', 'brd-008', 'proc-008-acc', 'BACKUP');
+  addAsgn('asgn-055', 'emp-031', 'brd-011', 'proc-011-cs', 'BACKUP');
+  addAsgn('asgn-056', 'emp-016', 'brd-013', 'proc-013-acc', 'BACKUP');
 
   const publicHolidays: PublicHoliday[] = [
     {

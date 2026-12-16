@@ -11,6 +11,7 @@ import {
   hasShiftOverlapConflict,
   isEmployeeOnApprovedLeave,
   isEmployeeUnavailable,
+  wouldBreakWeeklyOffRule,
 } from './validator';
 
 export interface BackupCandidate {
@@ -33,6 +34,8 @@ export interface FindBackupInput {
   rosterEntries: RosterEntry[];
   leaveRequests: LeaveRequest[];
   workingRules: WorkingRule[];
+  previousMonthEntries?: RosterEntry[];
+  maxConsecutiveWorkingDays?: number;
 }
 
 export function findBackupCandidates(input: FindBackupInput): BackupCandidate[] {
@@ -45,6 +48,8 @@ export function findBackupCandidates(input: FindBackupInput): BackupCandidate[] 
     rosterEntries,
     leaveRequests,
     workingRules,
+    previousMonthEntries = [],
+    maxConsecutiveWorkingDays = 6,
   } = input;
 
   const rulesByProcessId = new Map(workingRules.map((r) => [r.processId, r]));
@@ -94,6 +99,19 @@ export function findBackupCandidates(input: FindBackupInput): BackupCandidate[] 
     ];
     const clash = hasShiftOverlapConflict(simulatedAllocs, emp, rulesByProcessId);
     if (clash.conflict) continue;
+
+    if (
+      entry?.status !== 'WORKING' &&
+      wouldBreakWeeklyOffRule({
+        employeeId: emp.id,
+        date,
+        entries: rosterEntries,
+        previousMonthEntries,
+        maxConsecutiveDays: maxConsecutiveWorkingDays,
+      }).violates
+    ) {
+      continue;
+    }
 
     const isSamePod = emp.podId === brand.podId;
     const hasSkillMatch = emp.skills.some(

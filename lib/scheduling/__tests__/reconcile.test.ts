@@ -231,7 +231,8 @@ describe('Post-generation Employee Backfill & Brand-Specific Holiday Rules', () 
 
     const updatedRoster = db.rosters[0];
     expect(updatedRoster.summary.unassignedDays).toBe(17);
-    expect(updatedRoster.summary.weeklyOffs).toBe(3); // 3 Sundays for e2 (e1 works Sundays for PUBLIC_HOLIDAYS_OFF)
+    expect(e2Entries.filter((e) => e.status === 'WEEKLY_OFF')).toHaveLength(3);
+    expect(updatedRoster.summary.weeklyOffs).toBe(6); // 3 Sundays for e2 + 3 mandatory weekly offs for e1
 
     const e1Manual = db.rosterEntries.find((e) => e.employeeId === 'e1' && e.date === '2026-12-10');
     expect(e1Manual?.isManualEdit).toBe(true);
@@ -276,13 +277,18 @@ describe('Post-generation Employee Backfill & Brand-Specific Holiday Rules', () 
       updatedAt: TS,
     };
 
+    const sundayAndHolRule: WorkingRule = {
+      ...ruleHol,
+      operatingPattern: 'SUNDAYS_AND_HOLIDAYS_OFF',
+    };
+
     const generated = generateMonthlyRoster({
       month: 12,
       year: 2026,
       employees: [e1, e2],
       brands: [brandHolidayOff, brand365],
       processes: [procHol, proc365],
-      workingRules: [ruleHol, rule365],
+      workingRules: [sundayAndHolRule, rule365],
       assignments: [asgnHol, asgn365],
       publicHolidays: [christmas],
       leaveRequests: [],
@@ -303,7 +309,7 @@ describe('Post-generation Employee Backfill & Brand-Specific Holiday Rules', () 
       assignments: [asgnHol, asgn365],
       rosterEntries: generated.entries,
       leaveRequests: [],
-      workingRules: [ruleHol, rule365],
+      workingRules: [sundayAndHolRule, rule365],
     });
     expect(candidates.map((c) => c.employee.id)).toContain('e1');
   });

@@ -13,10 +13,18 @@ import type {
   RosterEntry,
   WorkingRule,
 } from '@/lib/domain/types';
-import { createId, getMonthDates, getWeekdayFromISO, isDateInRange, MONTH_NAMES } from '@/lib/utils';
+import {
+  addDaysISO,
+  createId,
+  getMonthDates,
+  getWeekdayFromISO,
+  isDateInRange,
+  MONTH_NAMES,
+} from '@/lib/utils';
 import { getRequiredStaffingForDate } from './calendar';
 import { resolveUnallocatedDayStatus } from './reconcile';
 import {
+  getInitialConsecutiveWorkDays,
   isEmployeeOnApprovedLeave,
   isEmployeeUnavailable,
   validateRoster,
@@ -37,6 +45,7 @@ export interface ScheduleGenerationInput {
   settings: AppSettings;
   existingEntries?: RosterEntry[];
   preserveManualEdits?: boolean;
+  previousMonthEntries?: RosterEntry[];
 }
 
 export interface ScheduleGenerationOutput {
@@ -62,11 +71,13 @@ export function generateMonthlyRoster(
     settings,
     existingEntries = [],
     preserveManualEdits = false,
+    previousMonthEntries = [],
   } = input;
 
   const now = new Date().toISOString();
   const rosterId = input.rosterId ?? createId('ROST');
   const dates = getMonthDates(year, month);
+  const mandatoryConsecutiveLimit = Math.min(6, Math.max(1, settings.maxConsecutiveWorkingDays));
 
   const activeEmployees = employees
     .filter((e) => e.employmentStatus !== 'INACTIVE')
@@ -95,7 +106,10 @@ export function generateMonthlyRoster(
 
   for (const emp of activeEmployees) {
     workingDaysCount.set(emp.id, 0);
-    consecutiveWorkDays.set(emp.id, 0);
+    const initialStreak = dates[0]
+      ? getInitialConsecutiveWorkDays(emp.id, dates[0], previousMonthEntries)
+      : 0;
+    consecutiveWorkDays.set(emp.id, initialStreak);
   }
 
   const allEntries: RosterEntry[] = [];
@@ -210,6 +224,20 @@ export function generateMonthlyRoster(
           if (!emp) return false;
           if (lockedManualIds.has(emp.id)) return false;
 
+          // Mandatory weekly-off rule: no employee may work more than 6 consecutive days
+          const prevStreak = consecutiveWorkDays.get(emp.id) ?? 0;
+          let futureManualStreak = 0;
+          if (manualEntryMap.size > 0) {
+            for (let k = 1; k <= mandatoryConsecutiveLimit; k++) {
+              const futureEntry = manualEntryMap.get(`${emp.id}:${addDaysISO(dateStr, k)}`);
+              if (futureEntry?.status === 'WORKING') futureManualStreak++;
+              else break;
+            }
+          }
+          if (prevStreak + 1 + futureManualStreak > mandatoryConsecutiveLimit) {
+            return false;
+          }
+
           const currentAllocs = dayAllocations.get(emp.id) ?? [];
           if (
             currentAllocs.some((a) => a.brandId === brand.id && a.processId === proc.id)
@@ -254,15 +282,15 @@ export function generateMonthlyRoster(
             score += 450;
           }
 
-          // Respect weekly off preference strongly unless needed for mandatory coverage
+          // Respect weekly off preference strongly so backup relief covers preferred rest days
           const isPreferredOff = emp.weeklyOffPreferences.includes(weekday);
           if (isPreferredOff) {
-            score -= 600;
+            score -= 1500;
           }
 
-          // Penalize exceeding consecutive working days limit
+          // Gently discourage long streaks before hitting the mandatory 6-day ceiling
           const streak = consecutiveWorkDays.get(emp.id) ?? 0;
-          if (streak >= settings.maxConsecutiveWorkingDays) {
+          if (streak >= mandatoryConsecutiveLimit - 1) {
             score -= 250;
           }
 
@@ -362,6 +390,7 @@ export function generateMonthlyRoster(
     publicHolidays,
     leaveRequests,
     settings,
+    previousMonthEntries,
   });
 
   const rosterTitle = title?.trim() || `${MONTH_NAMES[month - 1]} ${year} Master Roster`;
