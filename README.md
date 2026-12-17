@@ -285,12 +285,12 @@ Verified from [lib/db/seedData.ts](lib/db/seedData.ts), `buildInitialSeedData()`
   - **12 Single-Resource (`80%`):** `BRD-001` Aurelia Skincare through `BRD-012` Bramble Kids (including `EMP-019` Vikram Malhotra covering both TerraRoast Coffee and PureThread Apparel to demonstrate multi-brand impact).
   - **3 Multi-Resource (`20%`):** `BRD-013` Veloce Athletics (with a Monday `2`-staff override), `BRD-014` Kinetix Smart Home (`minDailyStaffing: 2` on CS), and `BRD-015` Apex Botanics.
 - **35 Active Processes & 35 Working Rules** across `365_DAYS`, `PUBLIC_HOLIDAYS_OFF`, and `SUNDAYS_AND_HOLIDAYS_OFF`.
-- **`62` Active Assignments** (`55` base assignments + `7` `BACKUP` relief assignments `asgn-053`–`asgn-059`) spanning `PRIMARY`, `SECONDARY`, and `BACKUP` tiers.
+- **`63` Active Assignments** (`55` base assignments + `8` `BACKUP` relief assignments `asgn-053`–`asgn-060`) spanning `PRIMARY`, `SECONDARY`, and `BACKUP` tiers.
 - **3 Public Holidays:** Christmas Day (`2026-12-25`), New Year's Day (`2027-01-01`), Republic Day (`2027-01-26`).
-- **5 Leave Requests:** `3` `APPROVED` (Diya Menon Dec 15–16 on single-resource Solstice Nutrition; Pooja Deshpande Dec 18–19 on multi-resource Veloce Athletics; Nandini Gokhale Dec 14 comp-off), `1` `PENDING`, and `1` `REJECTED`.
-- **Generated Sample Roster:** `December 2026 Master Roster` (`rost-2026-12`), containing `992` daily entries (`32` active employees × `31` days) with `99.5%` required-slot coverage (`997 / 1002`), every employee capped at `<= 6` consecutive working days, and `5` `CRITICAL` (`NO_AVAILABLE_EMPLOYEE`) + `4` `WARNING` (`WEEKLY_OFF_CONFLICT`) conflicts remaining only on single-resource **Solstice Nutrition** (`BRD-002`).
+- **6 Leave Requests:** `4` `APPROVED` (Diya Menon Dec 15–16 on single-resource Solstice Nutrition; Arjun Bhatia Dec 16 on Solstice Nutrition CS backup & Aurelia Skincare; Pooja Deshpande Dec 18–19 on multi-resource Veloce Athletics; Nandini Gokhale Dec 14 comp-off), `1` `PENDING`, and `1` `REJECTED`.
+- **Generated Sample Roster:** `December 2026 Master Roster` (`rost-2026-12`), containing `992` daily entries (`32` active employees × `31` days) with `99.9%` required-slot coverage (`1001 / 1002`), every employee capped at `<= 6` consecutive working days, `0` warnings, and `2` `CRITICAL` conflicts (`NO_AVAILABLE_EMPLOYEE` on `Solstice Nutrition — CS` plus `MULTI_BRAND_IMPACT` for Arjun Bhatia) on **`2026-12-16`**, while `2026-12-07`, `2026-12-14`, `2026-12-15` (covered by relief backup Arjun Bhatia), and `2026-12-23` remain covered.
 
-**Suggested Demo Flow:** Open **Conflict Center** (`/conflicts`) to inspect the pre-detected Dec 15–16 critical conflicts on *Solstice Nutrition*, click **Find Backup Resource** to assign a backup candidate, or run Scenario `1` & Scenario `2` in the **Change Management Simulator** to compare a single-resource coverage gap against multi-resource resilience on Dec 17.
+**Suggested Demo Flow:** Open **Conflict Center** (`/conflicts`) to inspect the pre-detected Dec 16 critical conflicts on *Solstice Nutrition (`CS`)* (where primary Diya Menon and relief backup Arjun Bhatia are both on approved leave on Dec 16, while Arjun automatically covers Dec 15), click **Find Backup Resource** to assign an eligible cross-pod specialist, or run Scenario `1` & Scenario `2` in the **Change Management Simulator** to compare a single-resource coverage gap against multi-resource resilience on Dec 17.
 
 ---
 
@@ -434,7 +434,7 @@ RosterFlow is configured for deployment on **Vercel** with **MongoDB Atlas**:
 | Assessment Requirement | Implementation in RosterFlow | Key Files |
 | :--- | :--- | :--- |
 | 30+ employees, pods, pod leads, skills | `32` seeded employees across `4` pods with `4` Pod Leads, skills, `preferredShift`, and weekly-off preferences | [seedData.ts](lib/db/seedData.ts), [app/employees/page.tsx](app/employees/page.tsx), [app/pods/page.tsx](app/pods/page.tsx) |
-| ~80% single-resource vs. multi-resource brands | `12` single-resource (`80%`) + `3` multi-resource (`20%`) brands + `7` relief `BACKUP` assignments | [seedData.ts](lib/db/seedData.ts), [app/brands/page.tsx](app/brands/page.tsx) |
+| ~80% single-resource vs. multi-resource brands | `12` single-resource (`80%`) + `3` multi-resource (`20%`) brands + `8` relief `BACKUP` assignments | [seedData.ts](lib/db/seedData.ts), [app/brands/page.tsx](app/brands/page.tsx) |
 | Multiple processes & dynamic setup | `CS`, `ACC`, `RETENTION`, `NDR` + dynamic `CUSTOM` process creation | [app/processes/page.tsx](app/processes/page.tsx), [app/api/processes/route.ts](app/api/processes/route.ts) |
 | Three operating calendars & day overrides | `365_DAYS`, `PUBLIC_HOLIDAYS_OFF`, `SUNDAYS_AND_HOLIDAYS_OFF` + weekday staffing overrides | [calendar.ts](lib/scheduling/calendar.ts), [models/index.ts](lib/db/models/index.ts) |
 | Leaves, comp-offs, availability & holidays | Hard leave/availability checks, `compOffBalance` deduction/refund, holiday check per process rule | [validator.ts](lib/scheduling/validator.ts), [app/api/leaves/route.ts](app/api/leaves/route.ts), [app/leaves/page.tsx](app/leaves/page.tsx) |

@@ -503,6 +503,7 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
   addAsgn('asgn-057', 'emp-006', 'brd-004', 'proc-004-acc', 'BACKUP');
   addAsgn('asgn-058', 'emp-016', 'brd-005', 'proc-005-ndr', 'BACKUP');
   addAsgn('asgn-059', 'emp-024', 'brd-008', 'proc-008-ret', 'BACKUP');
+  addAsgn('asgn-060', 'emp-008', 'brd-002', 'proc-002-cs', 'BACKUP');
 
   const publicHolidays: PublicHoliday[] = [
     {
@@ -591,6 +592,18 @@ export function buildInitialSeedData(): RosterDatabaseSnapshot {
       endDate: '2026-12-21',
       status: 'REJECTED',
       reason: 'Peak festive coverage window',
+      approvedBy: 'Neha Sharma (Skincare & Wellness Lead)',
+      createdAt: SEED_TS,
+      updatedAt: SEED_TS,
+    },
+    {
+      id: 'leave-006',
+      employeeId: 'emp-008',
+      leaveType: 'PLANNED',
+      startDate: '2026-12-16',
+      endDate: '2026-12-16',
+      status: 'APPROVED',
+      reason: 'Scheduled family appointment (overlaps Diya Menon Dec 15-16 leave)',
       approvedBy: 'Neha Sharma (Skincare & Wellness Lead)',
       createdAt: SEED_TS,
       updatedAt: SEED_TS,

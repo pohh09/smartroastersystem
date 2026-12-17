@@ -808,5 +808,20 @@ describe('RosterFlow Deterministic Scheduling & Validation Engine', () => {
       expect(maxStreak, `${emp.employeeCode} exceeded 6 consecutive working days`).toBeLessThanOrEqual(6);
       expect(weeklyOffs, `${emp.employeeCode} got zero weekly offs`).toBeGreaterThan(0);
     }
+
+    // Verify Solstice Nutrition CS relief covers Dec 7, 14, 15, and 23 while preserving Dec 16 demo gap
+    for (const coveredDate of ['2026-12-07', '2026-12-14', '2026-12-15', '2026-12-23']) {
+      expect(
+        entries.some(
+          (e) =>
+            e.date === coveredDate &&
+            e.status === 'WORKING' &&
+            e.allocations.some((a) => a.processId === 'proc-002-cs')
+        )
+      ).toBe(true);
+    }
+    expect(
+      seed.conflicts.filter((c) => c.severity === 'CRITICAL').map((c) => `${c.date}:${c.type}`).sort()
+    ).toEqual(['2026-12-16:MULTI_BRAND_IMPACT', '2026-12-16:NO_AVAILABLE_EMPLOYEE']);
   });
 });

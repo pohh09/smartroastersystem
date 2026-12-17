@@ -515,7 +515,7 @@ describe('Final Audit Verification', () => {
     const healthRes = await getHealth();
     expect(healthRes.status).toBe(200);
     const healthJson = await healthRes.json();
-    expect(healthJson.openCriticalConflicts).toBe(5);
+    expect(healthJson.openCriticalConflicts).toBe(2);
   });
 
   it('8. rejects manual WORKING edits that violate approved leaves, unavailability, shift overlaps, capacity, closed days, or weekly-off streak limits', async () => {
