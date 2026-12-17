@@ -3,12 +3,16 @@ import { mutateSnapshot } from '@/lib/db/repository';
 import { revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
 import { ProcessInputSchema, WorkingRuleInputSchema } from '@/lib/domain/schemas';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
+import { requireManagerAuth } from '@/lib/api/managerAuth';
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const { id } = await context.params;
     const body = await req.json();
     const parsedProc = ProcessInputSchema.partial().parse(body);
@@ -63,10 +67,13 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const { id } = await context.params;
     const now = new Date().toISOString();
 

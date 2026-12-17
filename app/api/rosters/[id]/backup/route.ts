@@ -7,6 +7,7 @@ import {
 } from '@/lib/db/revalidate';
 import { evaluateBackupCandidate, findBackupCandidates } from '@/lib/scheduling/backup';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
+import { requireManagerAuth } from '@/lib/api/managerAuth';
 import { createId } from '@/lib/utils';
 
 const AssignBackupSchema = z.object({
@@ -68,6 +69,9 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const { id: rosterId } = await context.params;
     const body = await req.json();
     const parsed = AssignBackupSchema.parse(body);

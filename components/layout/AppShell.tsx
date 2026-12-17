@@ -15,11 +15,25 @@ import {
   Layers,
   LayoutDashboard,
   Link2,
+  Lock,
+  LogOut,
   Menu,
   Settings,
+  ShieldCheck,
   Users,
   X,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { StatusNotice } from '@/components/ui/states';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -125,21 +139,82 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [openConflictsCount, setOpenConflictsCount] = React.useState<number>(0);
   const [dbMode, setDbMode] = React.useState<'mongodb' | 'local' | null>(null);
+  const [authConfigured, setAuthConfigured] = React.useState(true);
+  const [authenticated, setAuthenticated] = React.useState(false);
+  const [managerName, setManagerName] = React.useState<string | null>(null);
+  const [authDialogOpen, setAuthDialogOpen] = React.useState(false);
+  const [accessKeyInput, setAccessKeyInput] = React.useState('');
+  const [managerNameInput, setManagerNameInput] = React.useState('Operations Manager');
+  const [authError, setAuthError] = React.useState<string | null>(null);
+  const [authBusy, setAuthBusy] = React.useState(false);
+
+  const loadHeaderStatus = React.useCallback(async (signal?: { active: boolean }) => {
+    try {
+      const [healthRes, sessionRes] = await Promise.all([
+        fetch('/api/health', { cache: 'no-store' }),
+        fetch('/api/auth/session', { cache: 'no-store' }),
+      ]);
+      if (signal && !signal.active) return;
+      if (healthRes.ok) {
+        const health = await healthRes.json();
+        setOpenConflictsCount(health.openCriticalConflicts ?? 0);
+        setDbMode(health.mode ?? null);
+      }
+      if (sessionRes.ok) {
+        const session = await sessionRes.json();
+        setAuthConfigured(Boolean(session.authConfigured));
+        setAuthenticated(Boolean(session.authenticated));
+        setManagerName(session.managerName ?? null);
+      }
+    } catch {
+      // Keep previous status if transient fetch fails
+    }
+  }, []);
 
   React.useEffect(() => {
-    let active = true;
-    fetch('/api/health')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        setOpenConflictsCount(data.openCriticalConflicts ?? 0);
-        setDbMode(data.mode ?? null);
-      })
-      .catch(() => {});
+    const tracker = { active: true };
+    void loadHeaderStatus(tracker);
     return () => {
-      active = false;
+      tracker.active = false;
     };
-  }, [pathname]);
+  }, [pathname, loadHeaderStatus]);
+
+  const handleManagerSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accessKey: accessKeyInput,
+          managerName: managerNameInput,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || 'Sign in failed');
+      setAuthenticated(true);
+      setManagerName(json.managerName ?? 'Operations Manager');
+      setAccessKeyInput('');
+      setAuthDialogOpen(false);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Sign in failed');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleManagerSignOut = async () => {
+    setAuthBusy(true);
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      setAuthenticated(false);
+      setManagerName(null);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
 
   const SidebarContent = (
     <div className="flex h-full flex-col bg-white border-r border-slate-200">
@@ -204,7 +279,42 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         ))}
       </nav>
 
-      <div className="shrink-0 border-t border-slate-200 p-3.5">
+      <div className="shrink-0 space-y-2 border-t border-slate-200 p-3.5">
+        <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          {authenticated ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5 truncate font-medium text-emerald-700">
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{managerName ?? 'Operations Manager'}</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleManagerSignOut}
+                disabled={authBusy}
+                title="Sign out of manager session"
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-200 cursor-pointer"
+              >
+                <LogOut className="h-3 w-3" />
+                Out
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setAuthError(null);
+                setAuthDialogOpen(true);
+              }}
+              className="flex w-full items-center justify-between gap-2 text-left text-slate-700 hover:text-indigo-700 cursor-pointer"
+            >
+              <span className="flex items-center gap-1.5 truncate font-medium">
+                <Lock className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span>Manager Sign In</span>
+              </span>
+              <span className="text-[11px] text-indigo-600">Read-only</span>
+            </button>
+          )}
+        </div>
         <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
           <Database className="h-3.5 w-3.5 shrink-0 text-slate-500" />
           <span className="truncate">
@@ -269,6 +379,74 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="mx-auto max-w-[1440px] min-w-0">{children}</div>
         </main>
       </div>
+
+      <Dialog
+        open={authDialogOpen}
+        onOpenChange={(o) => {
+          if (!o) {
+            setAuthDialogOpen(false);
+            setAuthError(null);
+          }
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Operations Manager Sign In</DialogTitle>
+            <DialogDescription>
+              Read views are visible without sign-in. Enter the server Manager Access Key (`MANAGER_ACCESS_KEY`) to create, edit, repair, or publish schedules.
+            </DialogDescription>
+          </DialogHeader>
+          {!authConfigured && (
+            <StatusNotice
+              kind="error"
+              message="MANAGER_ACCESS_KEY is not configured on the server yet. Write APIs remain locked (503) until configured."
+            />
+          )}
+          {authError && (
+            <StatusNotice
+              kind="error"
+              message={authError}
+              onDismiss={() => setAuthError(null)}
+            />
+          )}
+          <form onSubmit={handleManagerSignIn} className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Manager Name
+              </label>
+              <Input
+                value={managerNameInput}
+                onChange={(e) => setManagerNameInput(e.target.value)}
+                placeholder="Operations Manager"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Manager Access Key
+              </label>
+              <Input
+                type="password"
+                required
+                value={accessKeyInput}
+                onChange={(e) => setAccessKeyInput(e.target.value)}
+                placeholder="Enter server MANAGER_ACCESS_KEY"
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setAuthDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={authBusy || !authConfigured}>
+                {authBusy ? 'Signing in...' : 'Sign In'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

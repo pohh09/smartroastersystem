@@ -148,6 +148,7 @@ function MonthlyRosterContent() {
   const [editStatus, setEditStatus] = React.useState<RosterDayStatus>('WORKING');
   const [editAllocations, setEditAllocations] = React.useState<RosterAllocation[]>([]);
   const [editNotes, setEditNotes] = React.useState('');
+  const [editError, setEditError] = React.useState<string | null>(null);
   const [addBrandId, setAddBrandId] = React.useState('');
   const [addProcessId, setAddProcessId] = React.useState('');
   const [addShiftType, setAddShiftType] = React.useState<ShiftType>('GENERAL');
@@ -265,6 +266,7 @@ function MonthlyRosterContent() {
     setEditStatus(entry.status);
     setEditAllocations([...entry.allocations]);
     setEditNotes(entry.notes ?? '');
+    setEditError(null);
     const firstBrand = snapshot.brands[0];
     const firstProc = snapshot.processes.find((p) => p.brandId === firstBrand?.id);
     setAddBrandId(firstBrand?.id ?? '');
@@ -276,13 +278,11 @@ function MonthlyRosterContent() {
     e.preventDefault();
     if (!activeRoster || !editEntry) return;
     if (editStatus === 'WORKING' && editAllocations.length === 0) {
-      setNotice({
-        kind: 'error',
-        message: 'A WORKING day must include at least one brand/process allocation.',
-      });
+      setEditError('A WORKING day must include at least one brand/process allocation.');
       return;
     }
     setBusy(true);
+    setEditError(null);
     try {
       const res = await fetch(`/api/rosters/${activeRoster.id}/entries`, {
         method: 'PATCH',
@@ -297,6 +297,7 @@ function MonthlyRosterContent() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Update failed');
       setEditEntry(null);
+      setEditError(null);
       const crit = json.roster.summary.criticalConflicts;
       setNotice({
         kind: crit === 0 ? 'success' : 'error',
@@ -307,7 +308,9 @@ function MonthlyRosterContent() {
       });
       await refresh();
     } catch (err) {
-      setNotice({ kind: 'error', message: err instanceof Error ? err.message : 'Update failed' });
+      const msg = err instanceof Error ? err.message : 'Update failed';
+      setEditError(msg);
+      setNotice({ kind: 'error', message: msg });
     } finally {
       setBusy(false);
     }
@@ -1134,16 +1137,32 @@ function MonthlyRosterContent() {
         </>
       )}
 
-      <Dialog open={Boolean(editEntry)} onOpenChange={(o) => !o && setEditEntry(null)}>
+      <Dialog
+        open={Boolean(editEntry)}
+        onOpenChange={(o) => {
+          if (!o) {
+            setEditEntry(null);
+            setEditError(null);
+          }
+        }}
+      >
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>
               Edit Schedule — {editEntry && empMap.get(editEntry.employeeId)?.fullName}
             </DialogTitle>
             <DialogDescription>
-              Date: {editEntry?.date}. Saving immediately runs constraint revalidation across all brands and processes.
+              Date: {editEntry?.date}. Mandatory leave, availability, shift, and 7-day weekly-off constraints are enforced on save.
             </DialogDescription>
           </DialogHeader>
+
+          {editError && (
+            <StatusNotice
+              kind="error"
+              message={editError}
+              onDismiss={() => setEditError(null)}
+            />
+          )}
 
           <form onSubmit={handleSaveEntry} className="space-y-4">
             <div>

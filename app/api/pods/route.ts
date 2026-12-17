@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { getFullSnapshot, mutateSnapshot } from '@/lib/db/repository';
 import { PodInputSchema } from '@/lib/domain/schemas';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
+import { requireManagerAuth } from '@/lib/api/managerAuth';
 import { createId } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -17,6 +18,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const body = await req.json();
     const parsed = PodInputSchema.parse(body);
     const now = new Date().toISOString();

@@ -38,9 +38,13 @@ import { POST as publishRoster } from '@/app/api/rosters/[id]/publish/route';
 import { POST as generateRoster } from '@/app/api/rosters/generate/route';
 import { POST as runScenarioApi } from '@/app/api/scenarios/change-management/route';
 
+const TEST_KEY = 'test-manager-key';
+const AUTH_JSON = { 'Content-Type': 'application/json', 'x-manager-key': TEST_KEY };
+
 describe('P0-2: Critical conflicts are non-dismissible and block publishing', () => {
   beforeEach(() => {
     memDb = buildInitialSeedData();
+    process.env.MANAGER_ACCESS_KEY = TEST_KEY;
   });
 
   it('rejects dismissing a CRITICAL conflict via PATCH /api/conflicts/[id] while allowing WARNING acknowledgment', async () => {
@@ -49,7 +53,7 @@ describe('P0-2: Critical conflicts are non-dismissible and block publishing', ()
 
     const critReq = new NextRequest(`http://localhost/api/conflicts/${critical!.id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({ status: 'RESOLVED', resolutionNote: 'Trying to dismiss' }),
     });
     const critRes = await patchConflict(critReq, { params: Promise.resolve({ id: critical!.id }) });
@@ -62,7 +66,7 @@ describe('P0-2: Critical conflicts are non-dismissible and block publishing', ()
     if (warning) {
       const warnReq = new NextRequest(`http://localhost/api/conflicts/${warning.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({ status: 'RESOLVED', resolutionNote: 'Acknowledged warning' }),
       });
       const warnRes = await patchConflict(warnReq, { params: Promise.resolve({ id: warning.id }) });
@@ -90,6 +94,7 @@ describe('P0-2: Critical conflicts are non-dismissible and block publishing', ()
     );
     const pubReq = new NextRequest(`http://localhost/api/rosters/${roster.id}/publish`, {
       method: 'POST',
+      headers: { 'x-manager-key': TEST_KEY },
     });
     const pubRes = await publishRoster(pubReq, { params: Promise.resolve({ id: roster.id }) });
     expect(pubRes.status).toBe(409);
@@ -99,6 +104,7 @@ describe('P0-2: Critical conflicts are non-dismissible and block publishing', ()
 describe('P0-3: Backup assignment revalidates without auto-resolving and rejects weekly-off violators', () => {
   beforeEach(() => {
     memDb = buildInitialSeedData();
+    process.env.MANAGER_ACCESS_KEY = TEST_KEY;
   });
 
   it('does not auto-resolve conflictId when staffing remains insufficient and rejects candidates who break the 7-day weekly-off rule', async () => {
@@ -135,7 +141,7 @@ describe('P0-3: Backup assignment revalidates without auto-resolving and rejects
 
     const bkpReq = new NextRequest(`http://localhost/api/rosters/${roster.id}/backup`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({
         date: '2026-12-10',
         brandId: 'brd-014',
@@ -166,7 +172,7 @@ describe('P0-3: Backup assignment revalidates without auto-resolving and rejects
     if (warnConflict) {
       const warnBkpReq = new NextRequest(`http://localhost/api/rosters/${roster.id}/backup`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({
           date: '2026-12-10',
           brandId: 'brd-014',
@@ -202,7 +208,7 @@ describe('P0-3: Backup assignment revalidates without auto-resolving and rejects
 
     const badBkpReq = new NextRequest(`http://localhost/api/rosters/${roster.id}/backup`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({
         date: '2026-12-18',
         brandId: 'brd-013',
@@ -218,6 +224,7 @@ describe('P0-3: Backup assignment revalidates without auto-resolving and rejects
 describe('P0-4: Protect published rosters and track Needs Revision state', () => {
   beforeEach(() => {
     memDb = buildInitialSeedData();
+    process.env.MANAGER_ACCESS_KEY = TEST_KEY;
   });
 
   it('keeps the published roster unchanged, creates a new draft version on regeneration, blocks direct edits, and flags NEEDS_REVISION when a post-publish change breaks coverage', async () => {
@@ -231,7 +238,7 @@ describe('P0-4: Protect published rosters and track Needs Revision state', () =>
     // 1. Regenerating the same month creates a new draft version without deleting or mutating the published roster
     const genReq = new NextRequest('http://localhost/api/rosters/generate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({ month: 12, year: 2026 }),
     });
     const genRes = await generateRoster(genReq);
@@ -249,7 +256,7 @@ describe('P0-4: Protect published rosters and track Needs Revision state', () =>
     const sampleEntry = originalEntriesSnapshot[0];
     const editReq = new NextRequest(`http://localhost/api/rosters/${pubRoster.id}/entries`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({
         entryId: sampleEntry.id,
         status: 'WEEKLY_OFF',
@@ -298,6 +305,7 @@ describe('P0-4: Protect published rosters and track Needs Revision state', () =>
 describe('P0-5: Real scenario repair and full undo restore', () => {
   beforeEach(() => {
     memDb = buildInitialSeedData();
+    process.env.MANAGER_ACCESS_KEY = TEST_KEY;
   });
 
   it('uses real eligibility rules without forcing unavailable/on-leave backups and restores cleanly on reset', async () => {
@@ -312,7 +320,7 @@ describe('P0-5: Real scenario repair and full undo restore', () => {
     // Run multi-resource scenario on 2026-12-18 -> remaining team covers via real repair
     const multiReq = new NextRequest('http://localhost/api/scenarios/change-management', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({ scenario: 'MULTI_RESOURCE_UNAVAILABLE', date: '2026-12-18' }),
     });
     const multiRes = await runScenarioApi(multiReq);
@@ -327,7 +335,7 @@ describe('P0-5: Real scenario repair and full undo restore', () => {
     // Restore must completely undo both availability and 2026-12-18 roster entries
     const restoreReq = new NextRequest('http://localhost/api/scenarios/change-management', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({ scenario: 'RESTORE_SCENARIO_EMPLOYEES', date: '2026-12-18' }),
     });
     const restoreRes = await runScenarioApi(restoreReq);
@@ -352,7 +360,7 @@ describe('P0-5: Real scenario repair and full undo restore', () => {
     });
     const blockedReq = new NextRequest('http://localhost/api/scenarios/change-management', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({ scenario: 'MULTI_RESOURCE_UNAVAILABLE', date: '2026-12-18' }),
     });
     const blockedRes = await runScenarioApi(blockedReq);

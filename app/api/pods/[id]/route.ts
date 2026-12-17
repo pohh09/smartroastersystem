@@ -2,12 +2,16 @@ import { NextRequest } from 'next/server';
 import { mutateSnapshot } from '@/lib/db/repository';
 import { PodInputSchema } from '@/lib/domain/schemas';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
+import { requireManagerAuth } from '@/lib/api/managerAuth';
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const { id } = await context.params;
     const body = await req.json();
     const parsed = PodInputSchema.partial().parse(body);

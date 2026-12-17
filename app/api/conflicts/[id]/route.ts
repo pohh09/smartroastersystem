@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { mutateSnapshot } from '@/lib/db/repository';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
+import { requireManagerAuth } from '@/lib/api/managerAuth';
 
 const UpdateConflictSchema = z.object({
   status: z.enum(['OPEN', 'RESOLVED']),
@@ -14,6 +15,9 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const { id } = await context.params;
     const body = await req.json();
     const parsed = UpdateConflictSchema.parse(body);

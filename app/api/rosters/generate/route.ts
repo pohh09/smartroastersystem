@@ -4,10 +4,14 @@ import { getPreviousMonthEntriesForRoster } from '@/lib/db/revalidate';
 import { GenerateRosterInputSchema } from '@/lib/domain/schemas';
 import { generateMonthlyRoster } from '@/lib/scheduling/engine';
 import { handleApiError, jsonOk } from '@/lib/api/http';
+import { requireManagerAuth } from '@/lib/api/managerAuth';
 import { createId, MONTH_NAMES } from '@/lib/utils';
 
 export async function POST(req: NextRequest) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const body = await req.json();
     const parsed = GenerateRosterInputSchema.parse(body);
     const { data } = await getFullSnapshot();

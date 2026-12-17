@@ -6,6 +6,7 @@ import {
 } from '@/lib/db/revalidate';
 import { AssignmentInputSchema } from '@/lib/domain/schemas';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
+import { requireManagerAuth } from '@/lib/api/managerAuth';
 import { createId } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -21,6 +22,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const body = await req.json();
     const parsed = AssignmentInputSchema.parse(body);
     if (parsed.effectiveTo && parsed.effectiveTo < parsed.effectiveFrom) {

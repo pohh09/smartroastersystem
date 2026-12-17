@@ -4,6 +4,7 @@ import { getFullSnapshot, mutateSnapshot } from '@/lib/db/repository';
 import { revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
 import { AppSettingsSchema } from '@/lib/domain/schemas';
 import { handleApiError, jsonOk } from '@/lib/api/http';
+import { requireManagerAuth } from '@/lib/api/managerAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +23,9 @@ export async function GET() {
 
 export async function PATCH(req: NextRequest) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const body = await req.json();
     const parsed = AppSettingsSchema.partial().parse(body);
 

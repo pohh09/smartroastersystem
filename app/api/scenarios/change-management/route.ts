@@ -8,6 +8,7 @@ import {
 import { parseDateISO } from '@/lib/utils';
 import { repairAffectedDates } from '@/lib/scheduling/repair';
 import { handleApiError, jsonOk } from '@/lib/api/http';
+import { requireManagerAuth } from '@/lib/api/managerAuth';
 
 const ScenarioSchema = z.object({
   scenario: z.enum([
@@ -20,6 +21,9 @@ const ScenarioSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const body = await req.json();
     const { scenario, date } = ScenarioSchema.parse(body);
     const now = new Date().toISOString();

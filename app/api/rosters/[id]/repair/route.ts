@@ -8,6 +8,7 @@ import {
 import { DateStringSchema } from '@/lib/domain/schemas';
 import { repairAffectedDates } from '@/lib/scheduling/repair';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
+import { requireManagerAuth } from '@/lib/api/managerAuth';
 
 const RepairRequestSchema = z.object({
   dates: z.array(DateStringSchema).optional(),
@@ -19,6 +20,9 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const { id: rosterId } = await context.params;
     const body = await req.json();
     const parsed = RepairRequestSchema.parse(body);

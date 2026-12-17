@@ -30,9 +30,13 @@ import { POST as createLeave } from '@/app/api/leaves/route';
 import { DELETE as deleteLeave, PATCH as patchLeave } from '@/app/api/leaves/[id]/route';
 import { POST as repairRoster } from '@/app/api/rosters/[id]/repair/route';
 
+const TEST_KEY = 'test-manager-key';
+const AUTH_JSON = { 'Content-Type': 'application/json', 'x-manager-key': TEST_KEY };
+
 describe('P1-6: Repair affected days preview and apply', () => {
   beforeEach(() => {
     memDb = buildInitialSeedData();
+    process.env.MANAGER_ACCESS_KEY = TEST_KEY;
   });
 
   it('previews proposed repairs without mutating the roster, then repairs only affected dates while preserving manual edits', async () => {
@@ -66,7 +70,7 @@ describe('P1-6: Repair affected days preview and apply', () => {
     // 1. Preview mode must not persist changes
     const prevReq = new NextRequest(`http://localhost/api/rosters/${roster.id}/repair`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({ dates: ['2026-12-18'], preview: true }),
     });
     const prevRes = await repairRoster(prevReq, { params: Promise.resolve({ id: roster.id }) });
@@ -79,7 +83,7 @@ describe('P1-6: Repair affected days preview and apply', () => {
     // 2. Apply mode repairs only Dec 18 and preserves Dec 12 + manual edit on emp-015
     const applyReq = new NextRequest(`http://localhost/api/rosters/${roster.id}/repair`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({ dates: ['2026-12-18'], preview: false }),
     });
     const applyRes = await repairRoster(applyReq, { params: Promise.resolve({ id: roster.id }) });
@@ -247,6 +251,7 @@ describe('P1-7: preferredShift soft scoring and violation warning', () => {
 describe('P1-8: compOffBalance enforcement and deduction', () => {
   beforeEach(() => {
     memDb = buildInitialSeedData();
+    process.env.MANAGER_ACCESS_KEY = TEST_KEY;
   });
 
   it('blocks comp-off approval when compOffBalance is zero, deducts on approval, and refunds on rejection/deletion', async () => {
@@ -256,7 +261,7 @@ describe('P1-8: compOffBalance enforcement and deduction', () => {
     // 1. Direct approved comp-off with 0 balance must fail with 400
     const badPostReq = new NextRequest('http://localhost/api/leaves', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({
         employeeId: zeroEmp.id,
         leaveType: 'COMP_OFF',
@@ -272,7 +277,7 @@ describe('P1-8: compOffBalance enforcement and deduction', () => {
     // 2. Pending comp-off created, then PATCH to APPROVED with 0 balance must fail with 400
     const pendingPostReq = new NextRequest('http://localhost/api/leaves', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({
         employeeId: zeroEmp.id,
         leaveType: 'COMP_OFF',
@@ -288,7 +293,7 @@ describe('P1-8: compOffBalance enforcement and deduction', () => {
 
     const badApproveReq = new NextRequest(`http://localhost/api/leaves/${pendingLeave.id}`, {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({ status: 'APPROVED' }),
     });
     const badApproveRes = await patchLeave(badApproveReq, {
@@ -303,7 +308,7 @@ describe('P1-8: compOffBalance enforcement and deduction', () => {
 
     const goodPostReq = new NextRequest('http://localhost/api/leaves', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: AUTH_JSON,
       body: JSON.stringify({
         employeeId: balEmp.id,
         leaveType: 'COMP_OFF',
@@ -320,6 +325,7 @@ describe('P1-8: compOffBalance enforcement and deduction', () => {
 
     const delReq = new NextRequest(`http://localhost/api/leaves/${approvedLeave.id}`, {
       method: 'DELETE',
+      headers: { 'x-manager-key': TEST_KEY },
     });
     const delRes = await deleteLeave(delReq, {
       params: Promise.resolve({ id: approvedLeave.id }),

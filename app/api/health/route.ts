@@ -1,6 +1,7 @@
 import { getSafeActiveDatabaseName } from '@/lib/db/mongoose';
 import { getFullSnapshot } from '@/lib/db/repository';
 import { handleApiError, jsonOk } from '@/lib/api/http';
+import { isManagerAuthConfigured } from '@/lib/api/managerAuth';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +29,7 @@ export async function GET() {
       employees: data.employees.length,
       brands: data.brands.length,
       openCriticalConflicts,
+      managerAuthEnabled: isManagerAuthConfigured(),
     });
   } catch (err) {
     return handleApiError(err);

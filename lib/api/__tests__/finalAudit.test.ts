@@ -51,10 +51,13 @@ import { POST as createEmployee } from '@/app/api/employees/route';
 import { PATCH as patchEntry } from '@/app/api/rosters/[id]/entries/route';
 import { GET as getHealth } from '@/app/api/health/route';
 
+const TEST_KEY = 'test-manager-key';
+const AUTH_JSON = { 'Content-Type': 'application/json', 'x-manager-key': TEST_KEY };
+
 function makeBackupReq(rosterId: string, body: Record<string, unknown>) {
   return new NextRequest(`http://localhost/api/rosters/${rosterId}/backup`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: AUTH_JSON,
     body: JSON.stringify(body),
   });
 }
@@ -62,6 +65,7 @@ function makeBackupReq(rosterId: string, body: Record<string, unknown>) {
 describe('Final Audit Verification', () => {
   beforeEach(() => {
     memDb = buildInitialSeedData();
+    process.env.MANAGER_ACCESS_KEY = TEST_KEY;
   });
 
   it('1. rejects server-side backup assignments violating assignment, availability, workload, shift, or weekly-off rules', async () => {
@@ -219,7 +223,7 @@ describe('Final Audit Verification', () => {
     const runRes = await runScenarioApi(
       new NextRequest('http://localhost/api/scenarios/change-management', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({ scenario: 'MULTI_RESOURCE_UNAVAILABLE', date: '2026-12-18' }),
       })
     );
@@ -228,7 +232,7 @@ describe('Final Audit Verification', () => {
     const restoreRes = await runScenarioApi(
       new NextRequest('http://localhost/api/scenarios/change-management', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({ scenario: 'RESTORE_SCENARIO_EMPLOYEES', date: '2026-12-18' }),
       })
     );
@@ -324,7 +328,7 @@ describe('Final Audit Verification', () => {
     const genRes = await generateRoster(
       new NextRequest('http://localhost/api/rosters/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({ month: 12, year: 2026 }),
       })
     );
@@ -341,7 +345,7 @@ describe('Final Audit Verification', () => {
     const dismissRes = await patchConflict(
       new NextRequest(`http://localhost/api/conflicts/${critical.id}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({ status: 'RESOLVED' }),
       }),
       { params: Promise.resolve({ id: critical.id }) }
@@ -352,6 +356,7 @@ describe('Final Audit Verification', () => {
     const publishRes = await publishRoster(
       new NextRequest(`http://localhost/api/rosters/${draftRosterId}/publish`, {
         method: 'POST',
+        headers: { 'x-manager-key': TEST_KEY },
       }),
       { params: Promise.resolve({ id: draftRosterId }) }
     );
@@ -373,7 +378,7 @@ describe('Final Audit Verification', () => {
     const lvRes = await approveOrCreateLeave(
       new NextRequest('http://localhost/api/leaves', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({
           employeeId: 'emp-014',
           leaveType: 'PLANNED',
@@ -389,7 +394,7 @@ describe('Final Audit Verification', () => {
     const repairRes = await repairRoster(
       new NextRequest(`http://localhost/api/rosters/${draftRosterId}/repair`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({ dates: ['2026-12-22'], preview: false }),
       }),
       { params: Promise.resolve({ id: draftRosterId }) }
@@ -414,7 +419,7 @@ describe('Final Audit Verification', () => {
     const badAsgn = await createAssignment(
       new NextRequest('http://localhost/api/assignments', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({
           employeeId: 'emp-002',
           brandId: 'brd-001',
@@ -432,7 +437,7 @@ describe('Final Audit Verification', () => {
     const badRangeAsgn = await createAssignment(
       new NextRequest('http://localhost/api/assignments', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({
           employeeId: 'emp-002',
           brandId: 'brd-001',
@@ -451,7 +456,7 @@ describe('Final Audit Verification', () => {
     const missingBrandProc = await createProcess(
       new NextRequest('http://localhost/api/processes', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({
           processCode: 'MISSING-CS',
           brandId: 'nonexistent-brand',
@@ -467,7 +472,7 @@ describe('Final Audit Verification', () => {
     const badPodEmp = await createEmployee(
       new NextRequest('http://localhost/api/employees', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({
           employeeCode: 'EMP-999',
           fullName: 'Audit Tester',
@@ -487,7 +492,7 @@ describe('Final Audit Verification', () => {
     const emptyWorkingRes = await patchEntry(
       new NextRequest(`http://localhost/api/rosters/${roster.id}/entries`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({
           entryId: sampleEntry.id,
           status: 'WORKING',
@@ -503,7 +508,7 @@ describe('Final Audit Verification', () => {
     await generateRoster(
       new NextRequest('http://localhost/api/rosters/generate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: AUTH_JSON,
         body: JSON.stringify({ month: 12, year: 2026 }),
       })
     );
@@ -511,5 +516,147 @@ describe('Final Audit Verification', () => {
     expect(healthRes.status).toBe(200);
     const healthJson = await healthRes.json();
     expect(healthJson.openCriticalConflicts).toBe(5);
+  });
+
+  it('8. rejects manual WORKING edits that violate approved leaves, unavailability, shift overlaps, capacity, closed days, or weekly-off streak limits', async () => {
+    const roster = memDb.rosters[0];
+
+    // Clear 2026-12-10..11 streaks for emp-005 so only the specific tested constraint fails
+    const prepRest = (empId: string, date: string) => {
+      memDb.rosterEntries = memDb.rosterEntries.map((e) =>
+        e.rosterId === roster.id &&
+        e.employeeId === empId &&
+        ['2026-12-09', date, '2026-12-11'].includes(e.date)
+          ? { ...e, status: 'WEEKLY_OFF', allocations: [] }
+          : e
+      );
+    };
+
+    // A) Approved leave blocks manual WORKING (emp-003 has approved leave on 2026-12-15)
+    const leaveEntry = memDb.rosterEntries.find(
+      (e) => e.rosterId === roster.id && e.employeeId === 'emp-003' && e.date === '2026-12-15'
+    )!;
+    const leaveEditRes = await patchEntry(
+      new NextRequest(`http://localhost/api/rosters/${roster.id}/entries`, {
+        method: 'PATCH',
+        headers: AUTH_JSON,
+        body: JSON.stringify({
+          entryId: leaveEntry.id,
+          status: 'WORKING',
+          allocations: [{ brandId: 'brd-002', processId: 'proc-002-cs', shiftType: 'GENERAL' }],
+        }),
+      }),
+      { params: Promise.resolve({ id: roster.id }) }
+    );
+    expect(leaveEditRes.status).toBe(409);
+    expect(memDb.rosterEntries.find((e) => e.id === leaveEntry.id)?.status).toBe('LEAVE');
+
+    // B) Inactive/unavailable employee blocks manual WORKING
+    const emp06 = memDb.employees.find((e) => e.id === 'emp-006')!;
+    prepRest(emp06.id, '2026-12-10');
+    emp06.employmentStatus = 'INACTIVE';
+    const inactiveEntry = memDb.rosterEntries.find(
+      (e) => e.rosterId === roster.id && e.employeeId === emp06.id && e.date === '2026-12-10'
+    )!;
+    const inactiveRes = await patchEntry(
+      new NextRequest(`http://localhost/api/rosters/${roster.id}/entries`, {
+        method: 'PATCH',
+        headers: AUTH_JSON,
+        body: JSON.stringify({
+          entryId: inactiveEntry.id,
+          status: 'WORKING',
+          allocations: [{ brandId: 'brd-004', processId: 'proc-004-cs', shiftType: 'GENERAL' }],
+        }),
+      }),
+      { params: Promise.resolve({ id: roster.id }) }
+    );
+    expect(inactiveRes.status).toBe(409);
+
+    // C) Overlapping MORNING + EVENING shifts rejected (409)
+    const emp08 = memDb.employees.find((e) => e.id === 'emp-008')!;
+    prepRest(emp08.id, '2026-12-10');
+    emp08.maxDailyBrands = 3;
+    const shiftEntry = memDb.rosterEntries.find(
+      (e) => e.rosterId === roster.id && e.employeeId === emp08.id && e.date === '2026-12-10'
+    )!;
+    const overlapRes = await patchEntry(
+      new NextRequest(`http://localhost/api/rosters/${roster.id}/entries`, {
+        method: 'PATCH',
+        headers: AUTH_JSON,
+        body: JSON.stringify({
+          entryId: shiftEntry.id,
+          status: 'WORKING',
+          allocations: [
+            { brandId: 'brd-004', processId: 'proc-004-cs', shiftType: 'MORNING' },
+            { brandId: 'brd-005', processId: 'proc-005-cs', shiftType: 'EVENING' },
+          ],
+        }),
+      }),
+      { params: Promise.resolve({ id: roster.id }) }
+    );
+    expect(overlapRes.status).toBe(409);
+
+    // D) Exceeding maxDailyBrands rejected (409)
+    emp08.maxDailyBrands = 1;
+    const capRes = await patchEntry(
+      new NextRequest(`http://localhost/api/rosters/${roster.id}/entries`, {
+        method: 'PATCH',
+        headers: AUTH_JSON,
+        body: JSON.stringify({
+          entryId: shiftEntry.id,
+          status: 'WORKING',
+          allocations: [
+            { brandId: 'brd-004', processId: 'proc-004-cs', shiftType: 'GENERAL' },
+            { brandId: 'brd-005', processId: 'proc-005-cs', shiftType: 'GENERAL' },
+          ],
+        }),
+      }),
+      { params: Promise.resolve({ id: roster.id }) }
+    );
+    expect(capRes.status).toBe(409);
+
+    // E) Scheduling a closed holiday/Sunday process rejected (2026-12-25 is Christmas; brd-001/proc-001-cs is SUNDAYS_AND_HOLIDAYS_OFF)
+    const emp02 = memDb.employees.find((e) => e.id === 'emp-002')!;
+    prepRest(emp02.id, '2026-12-25');
+    const holidayEntry = memDb.rosterEntries.find(
+      (e) => e.rosterId === roster.id && e.employeeId === emp02.id && e.date === '2026-12-25'
+    )!;
+    const holidayRes = await patchEntry(
+      new NextRequest(`http://localhost/api/rosters/${roster.id}/entries`, {
+        method: 'PATCH',
+        headers: AUTH_JSON,
+        body: JSON.stringify({
+          entryId: holidayEntry.id,
+          status: 'WORKING',
+          allocations: [{ brandId: 'brd-001', processId: 'proc-001-cs', shiftType: 'GENERAL' }],
+        }),
+      }),
+      { params: Promise.resolve({ id: roster.id }) }
+    );
+    expect(holidayRes.status).toBe(409);
+
+    // F) Setting WEEKLY_OFF manually on a working day IS permitted and flags coverage gap CRITICAL conflict
+    const dec10Emp02 = memDb.rosterEntries.find(
+      (e) => e.rosterId === roster.id && e.employeeId === emp02.id && e.date === '2026-12-10'
+    )!;
+    const gapRes = await patchEntry(
+      new NextRequest(`http://localhost/api/rosters/${roster.id}/entries`, {
+        method: 'PATCH',
+        headers: AUTH_JSON,
+        body: JSON.stringify({
+          entryId: dec10Emp02.id,
+          status: 'WEEKLY_OFF',
+          allocations: [],
+        }),
+      }),
+      { params: Promise.resolve({ id: roster.id }) }
+    );
+    expect(gapRes.status).toBe(200);
+    const gapJson = await gapRes.json();
+    expect(
+      gapJson.conflicts.some(
+        (c: Conflict) => c.date === '2026-12-10' && c.brandId === 'brd-001' && c.severity === 'CRITICAL'
+      )
+    ).toBe(true);
   });
 });

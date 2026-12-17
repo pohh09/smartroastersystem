@@ -98,7 +98,7 @@ Verified directly from [package.json](package.json):
 RosterFlow separates the codebase into four clear layers so business scheduling logic does not depend on React components or database code:
 
 1. **Frontend (`app/` and `components/`):** Next.js App Router pages for the 11 operational modules, shared sidebar navigation (`AppShell`), reusable form/table/dialog components, and the `useRosterSnapshot` hook that fetches state from `/api/snapshot`.
-2. **API Routes (`app/api/`):** `27` route files (`41` HTTP handler functions across `GET`, `POST`, `PATCH`, `DELETE`). Every mutating route validates input with Zod (`lib/domain/schemas.ts`), updates data via the repository layer, and calls `revalidateAllRostersInSnapshot`.
+2. **API Routes (`app/api/`):** `30` route files (`44` HTTP handler functions across `GET`, `POST`, `PATCH`, `DELETE`). All mutating operational routes require Operations Manager authentication (`lib/api/managerAuth.ts`), validate input with Zod (`lib/domain/schemas.ts`), update data via the repository layer, and call `revalidateAllRostersInSnapshot`.
 3. **Scheduling Engine (`lib/scheduling/`):** Plain TypeScript modules (`calendar.ts`, `engine.ts`, `validator.ts`, `reconcile.ts`, `backup.ts`, `repair.ts`) with no UI or MongoDB dependencies. Because these functions take plain arrays/objects and return plain results, they are easy to read and unit test directly with Vitest.
 4. **Database & Repository Layer (`lib/db/`):** `12` Mongoose schemas/models (`models/index.ts`), serverless-safe connection pooling (`mongoose.ts`), initial seed data (`seedData.ts`), roster auto-revalidation (`revalidate.ts`), and `repository.ts`, which supports MongoDB Atlas when `MONGODB_URI` is set and falls back to `.data/rosterflow-db.json` locally when `MONGODB_URI` is blank.
 
@@ -115,13 +115,13 @@ app/
   conflicts/                  # Conflict Center, Backup Finder, and Dec 17 simulator
   reports/                    # Coverage/attendance/conflict tables and CSV exports
   settings/                   # Constraint rules, active storage info, seed status
-  api/                        # 27 route files (41 HTTP handlers)
+  api/                        # 30 route files (44 HTTP handlers)
 components/
   layout/                     # AppShell navigation, PageHeader
   roster/                     # RepairDialog for affected-day preview/apply
   ui/                         # Reusable UI components (Dialog, Tabs, Table, InfoTip, etc.)
 lib/
-  api/                        # JSON response helpers & ADMIN_SEED_SECRET verification
+  api/                        # JSON helpers, MANAGER_ACCESS_KEY auth, & ADMIN_SEED_SECRET auth
   domain/                     # TypeScript interfaces & Zod validation schemas
   db/                         # Mongoose models, connection helper, repository, seed, revalidate
   scheduling/                 # Calendar, engine, validator, reconcile, backup finder, repair
@@ -132,8 +132,9 @@ lib/
 
 ```mermaid
 flowchart LR
-  UI["Frontend UI (11 Modules)"] -->|"JSON Requests"| API["Next.js API Routes (27 route files)"]
+  UI["Frontend UI (11 Modules)"] -->|"JSON Requests"| API["Next.js API Routes (30 route files)"]
   API -->|"Validate Inputs"| ZOD["Zod Schemas (lib/domain/schemas.ts)"]
+  API -->|"All Write Endpoints"| MAUTH["Manager Auth (lib/api/managerAuth.ts)"]
   API -->|"POST /api/seed only"| AUTH["Admin Secret Check (lib/api/adminAuth.ts)"]
   API -->|"Generate / Validate / Backup"| ENG["Scheduling Engine (lib/scheduling/*)"]
   API -->|"Load / Save Workspace"| REPO["Repository Layer (lib/db/repository.ts)"]
@@ -194,7 +195,7 @@ If any `CRITICAL` conflict exists, the roster status is `CONFLICTED` (or `NEEDS_
 
 ### 3. Manual Edits, Post-Generation Changes, Targeted Repair & Backup Finder
 
-- **Manual Edits (`PATCH /api/rosters/[id]/entries`):** Blocked (`409`) on `PUBLISHED` or `NEEDS_REVISION` rosters and whenever a working edit would violate the mandatory 7-day weekly-off rule (`wouldBreakWeeklyOffRule`). Otherwise updates the employee's status or allocations, marks `isManualEdit: true`, and re-runs `revalidateAllRostersInSnapshot()`.
+- **Manual Edits (`PATCH /api/rosters/[id]/entries`):** Blocked (`409`) on `PUBLISHED` or `NEEDS_REVISION` rosters and whenever a manual `WORKING` edit violates a mandatory constraint (approved leave, unavailability/inactive status, shift clash, `maxDailyBrands` capacity, `exclusiveShift` clash, closed process date, or the 7-day weekly-off rule). Non-working coverage-removing edits (such as marking a scheduled day `WEEKLY_OFF`) succeed, mark `isManualEdit: true`, and trigger `revalidateAllRostersInSnapshot()` so resulting coverage gaps are detected.
 - **Published Version Protection & Post-Generation Changes (`lib/db/revalidate.ts` + `lib/scheduling/reconcile.ts`):**
   - Regenerating a month (`POST /api/rosters/generate`) never deletes or mutates a `PUBLISHED` or `NEEDS_REVISION` roster—instead it creates a new draft `version` (`version + 1`).
   - Unpublished draft rosters preserve existing assignments and manual edits, backfill non-working/unassigned entries (`UNASSIGNED`, `LEAVE`, `UNAVAILABLE`, `WEEKLY_OFF`) for newly added employees without auto-assigning work, and re-run `validateRoster()`.
@@ -344,6 +345,7 @@ Defined as empty templates in [`.env.example`](.env.example):
 | :--- | :--- | :--- |
 | `MONGODB_URI` | Required in production | MongoDB Atlas or local MongoDB connection string (`mongodb+srv://<username>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority`). Leave blank locally to use the JSON file store. |
 | `MONGODB_DB_NAME` | Recommended on Vercel (`rosterflow-demo`) | Sets the target database name. On Vercel (`VERCEL=1` / `VERCEL_ENV`), `resolveMongoDbName()` automatically defaults to `rosterflow-demo` if unset or set to `test`, keeping deployed demo data separate from local/test databases. |
+| `MANAGER_ACCESS_KEY` | Required for all write APIs | Server-only access key checked by `POST /api/auth/login` (issuing an HTTP-only HMAC-signed `rosterflow_manager_session` cookie) and `requireManagerAuth` across all `POST`/`PATCH`/`DELETE` operational endpoints. Returns `503` if unset or `401` when unauthorized. |
 | `ADMIN_SEED_SECRET` | Optional (server-only) | Secret required in `x-admin-seed-secret` or `Authorization: Bearer <secret>` to run `POST /api/seed` or the Settings reset dialog. Leave unset in public demos so database resets stay disabled (`403 Forbidden`). |
 
 Never commit `.env.local` or real database credentials (already excluded in [`.gitignore`](.gitignore)).
@@ -352,11 +354,12 @@ Never commit `.env.local` or real database credentials (already excluded in [`.g
 
 ## L. API Documentation
 
-RosterFlow exposes `27` route files (`41` HTTP handlers) under `app/api/`, all validated with Zod (`lib/domain/schemas.ts`).
+RosterFlow exposes `30` route files (`44` HTTP handlers) under `app/api/`, all validated with Zod (`lib/domain/schemas.ts`). Every `POST`, `PATCH`, and `DELETE` route (except `/api/auth/login` and `/api/auth/logout`, plus `/api/seed` which uses `ADMIN_SEED_SECRET`) enforces `requireManagerAuth` (`401`/`503`).
 
 | Endpoint | Methods | Purpose |
 | :--- | :--- | :--- |
-| `/api/health` | `GET` | Returns `{ ok, mode, database, employees, brands, openCriticalConflicts }` for health and sidebar checks. |
+| `/api/auth/login`, `/api/auth/logout`, `/api/auth/session` | `POST`, `GET` | Sign in with `MANAGER_ACCESS_KEY` (sets HMAC-signed `HttpOnly` cookie), sign out, or inspect current manager session status. |
+| `/api/health` | `GET` | Returns `{ ok, mode, database, employees, brands, openCriticalConflicts, managerAuthEnabled }` for health and sidebar checks. |
 | `/api/snapshot` | `GET` | Returns all 12 workspace collections/settings (`{ mode, data }`). |
 | `/api/employees` & `/api/employees/[id]` | `GET`, `POST`, `PATCH`, `DELETE` | List, add, update, or soft-deactivate (`INACTIVE`) employees and revalidate unpublished/published rosters (`NEEDS_REVISION` on post-publish gaps). |
 | `/api/brands` & `/api/brands/[id]` | `GET`, `POST`, `PATCH`, `DELETE` | List, create (auto-creating a default CS process + rule), update, or deactivate brands. |
@@ -383,12 +386,13 @@ RosterFlow exposes `27` route files (`41` HTTP handlers) under `app/api/`, all v
 
 Verified against the current codebase after all P0–P2 changes:
 
-- **Unit & Integration Tests (`npm test` — `vitest run`):** **9 test files, 40 / 40 tests passed**
+- **Unit & Integration Tests (`npm test` — `vitest run`):** **10 test files, 44 / 44 tests passed**
   - [lib/scheduling/\_\_tests\_\_/scheduler.test.ts](lib/scheduling/__tests__/scheduler.test.ts) (`16` tests — pure scheduling logic): `365_DAYS` Sunday/holiday coverage with relief backup, `PUBLIC_HOLIDAYS_OFF`, `SUNDAYS_AND_HOLIDAYS_OFF`, approved leaves, weekly-off respect, multi-employee process sharing, single-resource gap (`NO_AVAILABLE_EMPLOYEE`), multi-resource coverage maintenance, double-booking/shift-clash detection, manual edit revalidation + `preserveManualEdits`, minimum staffing enforcement, impossible staffing diagnostics, backup candidate ranking, post-generation assignment removal, mandatory weekly-off enforcement (`max 6` consecutive working days across month boundaries), and seeded Dec 2026 verification.
   - [lib/scheduling/\_\_tests\_\_/reconcile.test.ts](lib/scheduling/__tests__/reconcile.test.ts) (`3` tests — pure reconciliation logic): `UNASSIGNED` reserve backfill for newly hired employees without auto-assigning work or miscounting weekly offs, brand-specific holiday behavior for 365-day eligibility, and preservation of manual edits and `PUBLISHED` rosters.
   - [lib/api/\_\_tests\_\_/rosterGovernance.test.ts](lib/api/__tests__/rosterGovernance.test.ts) (`5` tests — API route handlers with mocked `repository`): blocking dismissal of `CRITICAL` conflicts (`400`) while allowing `WARNING` acknowledgment, non-dismissible `CRITICAL` revalidation + publish gate (`409`), backup `POST` weekly-off rejection (`409`) without blind auto-resolve, published roster immutability + draft `version + 1` regeneration + post-publish `NEEDS_REVISION` detection, and scenario engine-based repair/restore.
   - [lib/api/\_\_tests\_\_/repairAndP1.test.ts](lib/api/__tests__/repairAndP1.test.ts) (`3` tests — API route handlers with mocked `repository`): `POST /api/rosters/[id]/repair` preview vs. apply preserving manual edits, `preferredShift` scoring + `PREFERENCE_VIOLATION` warning emission, and `compOffBalance` enforcement/deduction/refund on `COMP_OFF` requests.
-  - [lib/api/\_\_tests\_\_/finalAudit.test.ts](lib/api/__tests__/finalAudit.test.ts) (`5` tests — API route handlers with mocked `repository` + pure validator): server-side backup rejection for leave/availability/workload/shift/skill violations, exact pre-scenario restore without altering unrelated records, rolling 7-day weekly-off windows on Dec 2026 + cross-month boundaries, published immutability, non-bypassable criticals, targeted repair isolation, referential integrity, date-range checks, non-empty manual `WORKING` validation, and `/api/health` consistency.
+  - [lib/api/\_\_tests\_\_/finalAudit.test.ts](lib/api/__tests__/finalAudit.test.ts) (`6` tests — API route handlers with mocked `repository` + pure validator): server-side backup rejection for leave/availability/workload/shift/skill violations, exact pre-scenario restore without altering unrelated records, rolling 7-day weekly-off windows on Dec 2026 + cross-month boundaries, published immutability, non-bypassable criticals, targeted repair isolation, referential integrity, date-range checks, hard-constraint rejection on manual `WORKING` edits, and `/api/health` consistency.
+  - [lib/api/\_\_tests\_\_/managerAuth.test.ts](lib/api/__tests__/managerAuth.test.ts) (`3` tests — API write auth with mocked `repository`): fail-closed `503` when `MANAGER_ACCESS_KEY` is unset, `401` across protected write endpoints without valid session/key, and login/session cookie/logout lifecycle.
   - [lib/api/\_\_tests\_\_/docsAccuracy.test.ts](lib/api/__tests__/docsAccuracy.test.ts) (`1` test): verifies `README.md` route counts, assignment counts, documented behaviors, and local file links match the repository.
   - [lib/api/\_\_tests\_\_/packageNaming.test.ts](lib/api/__tests__/packageNaming.test.ts) (`1` test): verifies `package.json`, `package-lock.json`, and `README.md` package/title metadata use consistent `roster` spelling while preserving repo/deployment URLs.
   - [lib/api/\_\_tests\_\_/adminAuth.test.ts](lib/api/__tests__/adminAuth.test.ts) (`3` tests): `POST /api/seed` fail-closed `403` when `ADMIN_SEED_SECRET` is unset, `401` on missing/wrong secret, and `200` authorization on valid secret headers.
@@ -416,7 +420,7 @@ RosterFlow is configured for deployment on **Vercel** with **MongoDB Atlas**:
 ## O. Security and Limitations
 
 1. **Protected Seed Reset:** `POST /api/seed` uses timing-safe SHA-256 secret verification and fails closed (`403`) whenever `ADMIN_SEED_SECRET` is unset. In [Settings](app/settings/page.tsx), the reset button stays disabled when `adminSeedEnabled` is `false`.
-2. **No User Login / RBAC (Assessment Trade-Off):** Operational routes (employees, brands, processes, rosters, conflicts, leaves) do not require login so reviewers can test all 11 modules immediately. A production multi-user rollout should add authentication and role permissions.
+2. **Manager Write Authentication (Single-Role Operations Manager):** Operational write endpoints (`POST`, `PATCH`, `DELETE`) require signing in via `/api/auth/login` (`MANAGER_ACCESS_KEY`) or passing `x-manager-key` / `Authorization: Bearer`. Read endpoints (`GET`) stay open so evaluators can browse all 11 modules immediately. Multi-user Pod Lead vs. Operations Manager RBAC is not yet implemented.
 3. **Snapshot-Level Persistence:** `mutateSnapshot` in [repository.ts](lib/db/repository.ts) reads workspace data, revalidates unpublished rosters, and rewrites collections. This works reliably for ~30–100 employees, whereas larger scale or heavy concurrent edits should use targeted document updates.
 4. **Day-Level Shift Slots:** Shifts are modeled as day-level slots (`GENERAL`, `MORNING`, `EVENING`) rather than hour-by-hour time blocks.
 5. **Comp-Off Accrual Remains Manual:** `compOffBalance` is enforced and deducted/refunded on `COMP_OFF` requests, while crediting earned comp-off balance after holiday/extra-day work is currently managed via employee profile edits.
@@ -463,7 +467,7 @@ RosterFlow is configured for deployment on **Vercel** with **MongoDB Atlas**:
    Currently, `mutateSnapshot` in `repository.ts` loads workspace collections into memory, writes updated documents back, and revalidates all rosters across the whole month. If the team and brands doubled, I would switch CRUD endpoints to targeted MongoDB queries (`updateOne` / `bulkWrite` with compound indexes on `{ rosterId, date, employeeId }`), limit revalidation to only affected dates or pods instead of the entire month, and run large monthly generations asynchronously if needed.
 
 8. **If you had one additional week to work on this, what would you improve first?**  
-   First, I would add user authentication and role-based permissions so Pod Leads can review and submit pod schedules before an Operations Manager approves and publishes the full company roster. Second, I would replace snapshot-wide collection writes with targeted document updates in MongoDB and run browser-level E2E tests in CI alongside the Vitest suite. Third, I would add automatic `compOffBalance` accrual when employees cover public holidays or rest days so earning and spending comp-offs are both automated.
+   First, I would expand single-role Manager authentication (`MANAGER_ACCESS_KEY`) into multi-user RBAC so Pod Leads can review and submit pod schedules before an Operations Manager approves and publishes the full company roster. Second, I would replace snapshot-wide collection writes with targeted document updates in MongoDB and run browser-level E2E tests in CI alongside the Vitest suite. Third, I would add automatic `compOffBalance` accrual when employees cover public holidays or rest days so earning and spending comp-offs are both automated.
 
 ---
 

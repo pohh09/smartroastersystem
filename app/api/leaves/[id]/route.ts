@@ -3,12 +3,16 @@ import { mutateSnapshot } from '@/lib/db/repository';
 import { reconcileCompOffBalance, revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
 import { LeaveRequestInputSchema } from '@/lib/domain/schemas';
 import { handleApiError, jsonError, jsonOk } from '@/lib/api/http';
+import { requireManagerAuth } from '@/lib/api/managerAuth';
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const { id } = await context.params;
     const body = await req.json();
     const parsed = LeaveRequestInputSchema.partial().parse(body);
@@ -42,10 +46,13 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const { id } = await context.params;
     const removed = await mutateSnapshot((db) => {
       const target = db.leaveRequests.find((l) => l.id === id);

@@ -3,6 +3,7 @@ import { getFullSnapshot, mutateSnapshot } from '@/lib/db/repository';
 import { revalidateAllRostersInSnapshot } from '@/lib/db/revalidate';
 import { PublicHolidayInputSchema } from '@/lib/domain/schemas';
 import { handleApiError, jsonOk } from '@/lib/api/http';
+import { requireManagerAuth } from '@/lib/api/managerAuth';
 import { createId } from '@/lib/utils';
 
 export const dynamic = 'force-dynamic';
@@ -18,6 +19,9 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const authError = requireManagerAuth(req);
+    if (authError) return authError;
+
     const body = await req.json();
     const parsed = PublicHolidayInputSchema.parse(body);
     const now = new Date().toISOString();
